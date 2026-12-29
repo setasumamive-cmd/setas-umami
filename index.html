@@ -1057,5 +1057,121 @@ setInterval(() => pullFromCloud(false), 3000);
   setTimeout(function(){ window.fetchBcvRate(false); }, 1800);
 })();
 </script>
+<script>
+(function(){
+  if (window.__suOrdersEditPatched) return;
+  window.__suOrdersEditPatched = true;
+  let editingOrderIdx = null;
+
+  function enhanceOrdersTab() {
+    if (typeof state === "undefined" || state.activeTab !== "orders") {
+      editingOrderIdx = null;
+      return;
+    }
+    const panel = document.querySelector("#appContent .panel");
+    if (!panel || panel.dataset.ordersEnhanced) return;
+    panel.dataset.ordersEnhanced = "1";
+
+    const formRow = panel.querySelector(".form-row");
+    const h3 = panel.querySelector("h3");
+
+    if (editingOrderIdx !== null && state.orders[editingOrderIdx] && formRow) {
+      const ord = state.orders[editingOrderIdx];
+      const item0 = (ord.items && ord.items[0]) ? ord.items[0] : { productId: (state.products[0] && state.products[0].id) || "", qty: 1 };
+
+      if (h3) h3.textContent = "Editando Pedido / Preventa: " + ord.id;
+      formRow.style.background = "var(--gold-soft)";
+      formRow.style.border = "1px solid var(--gold)";
+      formRow.style.padding = "10px";
+      formRow.style.borderRadius = "8px";
+
+      const selects = formRow.querySelectorAll("select");
+      const inputs = formRow.querySelectorAll("input");
+      const saveBtn = formRow.querySelector("button.btn");
+
+      if (selects[0]) selects[0].value = ord.customerId;
+      if (selects[1]) selects[1].value = item0.productId;
+      if (inputs[0]) inputs[0].value = item0.qty;
+      if (selects[2] && ord.slot) selects[2].value = ord.slot;
+
+      if (saveBtn) {
+        saveBtn.className = "btn green";
+        saveBtn.textContent = "Guardar Cambios";
+        saveBtn.onclick = function() {
+          const cid = selects[0] ? selects[0].value : ord.customerId;
+          const pid = selects[1] ? selects[1].value : item0.productId;
+          const qty = inputs[0] ? (parseFloat(inputs[0].value) || 1) : 1;
+          const slot = selects[2] ? selects[2].value : (ord.slot || "Mañana");
+          const prod = state.products.find(p => p.id === pid);
+          const cust = state.customers.find(c => c.id === cid);
+          const baseP = prod ? (qty >= prod.minMayor ? prod.mayor : prod.detal) : 0;
+          const disc = cust && cust.discount ? cust.discount : 0;
+          const unitPrice = Number((baseP * (1 - disc / 100)).toFixed(2));
+
+          ord.customerId = cid;
+          ord.slot = slot;
+          ord.items = [{ productId: pid, qty: qty, unitPrice: unitPrice }];
+          editingOrderIdx = null;
+          saveState();
+          render();
+        };
+      }
+
+      const cancelBtn = document.createElement("button");
+      cancelBtn.type = "button";
+      cancelBtn.className = "btn outline";
+      cancelBtn.textContent = "Cancelar";
+      cancelBtn.onclick = function() {
+        editingOrderIdx = null;
+        render();
+      };
+      formRow.appendChild(cancelBtn);
+    }
+
+    const tbl = panel.querySelector("table");
+    if (!tbl) return;
+    const rows = tbl.querySelectorAll("tbody tr");
+    rows.forEach((tr, idx) => {
+      const ord = state.orders[idx];
+      if (!ord) return;
+      const lastTd = tr.lastElementChild;
+      if (!lastTd) return;
+
+      if (ord.status !== "Despachado") {
+        const bEdit = document.createElement("button");
+        bEdit.type = "button";
+        bEdit.className = "btn gold sm";
+        bEdit.style.marginLeft = "4px";
+        bEdit.textContent = "Editar";
+        bEdit.onclick = function() {
+          editingOrderIdx = idx;
+          render();
+        };
+        lastTd.appendChild(bEdit);
+      }
+
+      const bDel = document.createElement("button");
+      bDel.type = "button";
+      bDel.className = "btn red sm";
+      bDel.style.marginLeft = "4px";
+      bDel.textContent = "Eliminar";
+      bDel.onclick = function() {
+        if (confirm("¿Eliminar el pedido " + ord.id + "?")) {
+          if (editingOrderIdx === idx) editingOrderIdx = null;
+          state.orders.splice(idx, 1);
+          saveState();
+          render();
+        }
+      };
+      lastTd.appendChild(bDel);
+    });
+  }
+
+  const obs = new MutationObserver(enhanceOrdersTab);
+  const appEl = document.getElementById("appContent");
+  if (appEl) obs.observe(appEl, { childList: true, subtree: true });
+  setTimeout(enhanceOrdersTab, 150);
+})();
+</script>
 </body>
 </html>
