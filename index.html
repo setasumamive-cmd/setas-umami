@@ -177,7 +177,7 @@ function applyRemoteData(remote, forceApply) {
   const base = JSON.parse(JSON.stringify(DEFAULT_STATE));
   const merged = Object.assign(base, remote);
   ["users","products","customers","orders","sales","receivables","kardex","batches","rooms","envLogs","expenses"].forEach(k => { if (raw && Number(raw.updatedAt) > 0 && raw[k] === undefined && k !== "users" && k !== "rooms") { m[k] = []; return; } 
-    merged[k] = normalizeArray(remote[k], (k === "sales" || k === "receivables") ? [] : base[k]);
+    merged[k] = normalizeArray(remote[k], (k === "users" || k === "rooms") ? base[k] : []);
   });
   merged.activeTab = keepTab;
   merged.currentUserId = keepUser;
