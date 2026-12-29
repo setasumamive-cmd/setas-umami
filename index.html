@@ -1300,195 +1300,148 @@ setInterval(() => pullFromCloud(false), 3000);
   setTimeout(enhanceWhatsAppTab, 180);
 })();
 </script>
+
 <script>
 (function(){
-  if (window.__suInvProPatched) return;
-  window.__suInvProPatched = true;
+  if (window.__suInvClean) return;
+  window.__suInvClean = true;
+  let running = false;
 
   function enhanceInventoryTab() {
-    if (typeof state === "undefined" || state.activeTab !== "inventory") return;
+    if (running || typeof state === "undefined" || state.activeTab !== "inventory") return;
     const appEl = document.getElementById("appContent");
     const mainPanel = appEl ? appEl.querySelector(".panel") : null;
-    if (!mainPanel || mainPanel.dataset.invPro) return;
-    mainPanel.dataset.invPro = "1";
+    if (!mainPanel || mainPanel.dataset.invDone) return;
 
-    const products = Array.isArray(state.products) ? state.products : [];
-    const orders = Array.isArray(state.orders) ? state.orders : [];
+    running = true;
+    try {
+      mainPanel.dataset.invDone = "1";
+      const products = Array.isArray(state.products) ? state.products : [];
+      const orders = Array.isArray(state.orders) ? state.orders : [];
 
-    // 1. Calcular compromisosen preventas activas y valorizacion
-    const committedMap = {};
-    orders.forEach(o => {
-      if (o.status !== "Despachado" && Array.isArray(o.items)) {
-        o.items.forEach(it => {
-          committedMap[it.productId] = (committedMap[it.productId] || 0) + (Number(it.qty) || 0);
-        });
+      const committedMap = {};
+      orders.forEach(o => {
+        if (o.status !== "Despachado" && Array.isArray(o.items)) {
+          o.items.forEach(it => {
+            committedMap[it.productId] = (committedMap[it.productId] || 0) + (Number(it.qty) || 0);
+          });
+        }
+      });
+
+      let totalValUsd = 0, totalCommitted = 0, alertCount = 0;
+      products.forEach(p => {
+        const st = Number(p.stock) || 0;
+        const minSt = Number(p.minStock) || 5;
+        totalValUsd += st * (Number(p.mayor) || Number(p.detal) || 0);
+        totalCommitted += (committedMap[p.id] || 0);
+        if (st <= minSt) alertCount++;
+      });
+
+      const summaryPanel = document.createElement("div");
+      summaryPanel.className = "panel";
+      summaryPanel.innerHTML =
+        '<h3>Existencias, Valorización y Alertas de Stock</h3>' +
+        '<div class="kpis">' +
+          '<div class="kpi"><div class="lbl">Valorización Inventario</div><div class="val">
+</html>
+ + totalValUsd.toFixed(2) + '</div></div>' +
+          '<div class="kpi"><div class="lbl">Valorización en Bs.</div><div class="val">Bs. ' + (totalValUsd * Number(state.rate || 1)).toFixed(2) + '</div></div>' +
+          '<div class="kpi"><div class="lbl">Comprometido Preventas</div><div class="val">' + totalCommitted + '</div></div>' +
+          '<div class="kpi"><div class="lbl">Alertas Stock Bajo</div><div class="val" style="color:' + (alertCount > 0 ? 'var(--red)' : 'var(--green)') + ';">' + alertCount + '</div></div>' +
+        '</div>';
+
+      const tblStock = document.createElement("table");
+      tblStock.innerHTML = '<thead><tr><th>Producto</th><th>Stock Físico</th><th>Comprometido</th><th>Disponible</th><th>Valor ($)</th><th>Estado</th></tr></thead>';
+      const tbStock = document.createElement("tbody");
+      products.forEach(p => {
+        const phys = Number(p.stock) || 0;
+        const comm = committedMap[p.id] || 0;
+        const avail = Math.max(0, Number((phys - comm).toFixed(2)));
+        const minSt = Number(p.minStock) || 5;
+        const valUsd = phys * (Number(p.mayor) || Number(p.detal) || 0);
+        let bCls = "b-ok", bTxt = "Óptimo";
+        if (phys <= 0) { bCls = "b-bad"; bTxt = "Agotado"; }
+        else if (phys <= minSt || avail <= minSt) { bCls = "b-warn"; bTxt = "Bajo (Mín: " + minSt + ")"; }
+
+        const tr = document.createElement("tr");
+        tr.innerHTML = '<td><strong>' + p.name + '</strong></td><td>' + phys + '</td><td>' + comm + '</td><td><strong>' + avail + '</strong></td><td>
+</html>
+ + valUsd.toFixed(2) + '</td><td><span class="badge ' + bCls + '">' + bTxt + '</span></td>';
+        tbStock.appendChild(tr);
+      });
+      tblStock.appendChild(tbStock);
+      summaryPanel.appendChild(tblStock);
+
+      const procPanel = document.createElement("div");
+      procPanel.className = "panel";
+      procPanel.style.background = "var(--gold-soft)";
+      procPanel.style.borderColor = "var(--gold)";
+      procPanel.innerHTML = '<h3>Procesamiento y Transformación (Conservas, Deshidratados y Abono)</h3>';
+
+      const formProc = document.createElement("div");
+      formProc.className = "form-row";
+      const outSel = document.createElement("select");
+      const inSel = document.createElement("select");
+      products.forEach(p => {
+        const o1 = document.createElement("option"); o1.value = p.id; o1.textContent = p.name + " (Stock: " + p.stock + ")"; outSel.appendChild(o1);
+        const o2 = document.createElement("option"); o2.value = p.id; o2.textContent = p.name + " (Disp: " + p.stock + ")"; inSel.appendChild(o2);
+      });
+      if (products.length > 1) outSel.selectedIndex = 1;
+
+      const outQtyInp = document.createElement("input");
+      outQtyInp.type = "number"; outQtyInp.step = "1"; outQtyInp.min = "1"; outQtyInp.value = "10"; outQtyInp.style.width = "80px";
+      const ratioInp = document.createElement("input");
+      ratioInp.type = "number"; ratioInp.step = "0.01"; ratioInp.min = "0.01"; ratioInp.value = "0.35"; ratioInp.style.width = "85px";
+
+      const prevSpan = document.createElement("div");
+      prevSpan.style.fontWeight = "700"; prevSpan.style.fontSize = "0.84rem"; prevSpan.style.color = "var(--primary)";
+      function updPrev() {
+        const tot = Number(((parseFloat(outQtyInp.value) || 0) * (parseFloat(ratioInp.value) || 0)).toFixed(2));
+        prevSpan.textContent = "Consumo total de materia prima: " + tot + " kg/und";
       }
-    });
+      outQtyInp.addEventListener("input", updPrev);
+      ratioInp.addEventListener("input", updPrev);
+      updPrev();
 
-    let totalValUsd = 0;
-    let totalCommitted = 0;
-    let alertCount = 0;
+      const procBtn = document.createElement("button");
+      procBtn.type = "button"; procBtn.className = "btn green"; procBtn.textContent = "Procesar y Descontar";
+      procBtn.onclick = function() {
+        const outP = products.find(p => p.id === outSel.value);
+        const inP = products.find(p => p.id === inSel.value);
+        const q = parseFloat(outQtyInp.value) || 0;
+        const r = parseFloat(ratioInp.value) || 0;
+        if (!outP || !inP || outP.id === inP.id) return alert("Elige dos productos distintos.");
+        if (q <= 0 || r <= 0) return alert("Ingresa cantidades válidas.");
+        const cons = Number((q * r).toFixed(2));
+        if (Number(inP.stock) < cons) return alert("Stock insuficiente de " + inP.name + " (Necesitas " + cons + ").");
 
-    products.forEach(p => {
-      const st = Number(p.stock) || 0;
-      const minSt = Number(p.minStock) || 5;
-      totalValUsd += st * (Number(p.mayor) || Number(p.detal) || 0);
-      totalCommitted += (committedMap[p.id] || 0);
-      if (st <= minSt) alertCount++;
-    });
+        const td = new Date().toISOString().slice(0, 10);
+        inP.stock = Math.max(0, Number((Number(inP.stock) - cons).toFixed(2)));
+        outP.stock = Number((Number(outP.stock) + q).toFixed(2));
+        if (!Array.isArray(state.kardex)) state.kardex = [];
+        state.kardex.unshift({ date: td, type: "Entrada", productId: outP.id, delta: q, balance: outP.stock, ref: "Elaboración (" + cons + " " + inP.name + ")" });
+        state.kardex.unshift({ date: td, type: "Salida", productId: inP.id, delta: -cons, balance: inP.stock, ref: "Consumo para " + q + "x " + outP.name });
+        saveState();
+        render();
+      };
 
-    // Panel Superior: Existencias, Valorizacion y Alertas
-    const summaryPanel = document.createElement("div");
-    summaryPanel.className = "panel";
-    summaryPanel.innerHTML = `
-      <h3>Existencias, Valorización y Alertas de Stock</h3>
-      <div class="kpis">
-        <div class="kpi"><div class="lbl">Valorización Inventario (Ref. Mayor)</div><div class="val">${totalValUsd.toFixed(2)}</div></div>
-        <div class="kpi"><div class="lbl">Valorización en Bolívares</div><div class="val">Bs. ${(totalValUsd * Number(state.rate || 1)).toFixed(2)}</div></div>
-        <div class="kpi"><div class="lbl">Comprometido en Preventas</div><div class="val">${totalCommitted} und/kg</div></div>
-        <div class="kpi"><div class="lbl">Alertas Stock Bajo / Agotado</div><div class="val" style="color:${alertCount > 0 ? 'var(--red)' : 'var(--green)'};">${alertCount} productos</div></div>
-      </div>
-    `;
+      function mkL(t, elN) { const l = document.createElement("label"); l.textContent = t; l.appendChild(elN); return l; }
+      formProc.appendChild(mkL("Producto a Elaborar", outSel));
+      formProc.appendChild(mkL("Cant. Producir", outQtyInp));
+      formProc.appendChild(mkL("Materia Prima", inSel));
+      formProc.appendChild(mkL("Consumo/Und (kg)", ratioInp));
+      formProc.appendChild(procBtn);
+      procPanel.appendChild(formProc);
+      procPanel.appendChild(prevSpan);
 
-    const tblStock = document.createElement("table");
-    tblStock.innerHTML = `<thead><tr><th>Producto</th><th>Stock Físico</th><th>Comprometido</th><th>Disponible Real</th><th>Valorizado ($)</th><th>Estado</th></tr></thead>`;
-    const tbStock = document.createElement("tbody");
-    products.forEach(p => {
-      const phys = Number(p.stock) || 0;
-      const comm = committedMap[p.id] || 0;
-      const avail = Math.max(0, Number((phys - comm).toFixed(2)));
-      const minSt = Number(p.minStock) || 5;
-      const valUsd = phys * (Number(p.mayor) || Number(p.detal) || 0);
-      let badgeCls = "b-ok", badgeTxt = "Óptimo";
-      if (phys <= 0) { badgeCls = "b-bad"; badgeTxt = "Agotado"; }
-      else if (phys <= minSt || avail <= minSt) { badgeCls = "b-warn"; badgeTxt = "Stock Bajo (Mín: " + minSt + ")"; }
-
-      const tr = document.createElement("tr");
-      tr.innerHTML = `<td><strong>${p.name}</strong></td><td>${phys}</td><td>${comm}</td><td><strong>${avail}</strong></td><td>${valUsd.toFixed(2)}</td><td><span class="badge ${badgeCls}">${badgeTxt}</span></td>`;
-      tbStock.appendChild(tr);
-    });
-    tblStock.appendChild(tbStock);
-    summaryPanel.appendChild(tblStock);
-
-    // 2. Panel de Transformacion / Procesamiento (Conservas, Deshidratados, Abono)
-    const procPanel = document.createElement("div");
-    procPanel.className = "panel";
-    procPanel.style.background = "var(--gold-soft)";
-    procPanel.style.borderColor = "var(--gold)";
-    procPanel.innerHTML = `<h3>Procesamiento y Transformación (Conservas, Deshidratados y Abono)</h3>
-      <p style="font-size:0.82rem;color:var(--muted);margin-top:-4px;margin-bottom:10px;">Calcula y descuenta automáticamente las setas frescas (o materia prima) al elaborar frascos, deshidratados o abono regenerativo.</p>`;
-
-    const formProc = document.createElement("div");
-    formProc.className = "form-row";
-
-    const outSel = document.createElement("select");
-    const inSel = document.createElement("select");
-    products.forEach(p => {
-      const o1 = document.createElement("option"); o1.value = p.id; o1.textContent = p.name + " (Stock: " + p.stock + ")"; outSel.appendChild(o1);
-      const o2 = document.createElement("option"); o2.value = p.id; o2.textContent = p.name + " (Disp: " + p.stock + ")"; inSel.appendChild(o2);
-    });
-    if (products.length > 1) outSel.selectedIndex = 1; // Selecciona por defecto el 2do producto (ej. procesado)
-
-    const outQtyInp = document.createElement("input");
-    outQtyInp.type = "number"; outQtyInp.step = "1"; outQtyInp.min = "1"; outQtyInp.value = "10"; outQtyInp.style.width = "80px";
-
-    const ratioInp = document.createElement("input");
-    ratioInp.type = "number"; ratioInp.step = "0.01"; ratioInp.min = "0.01"; ratioInp.value = "0.35"; ratioInp.style.width = "85px";
-
-    const calcPreview = document.createElement("span");
-    calcPreview.style.fontWeight = "700";
-    calcPreview.style.fontSize = "0.84rem";
-    calcPreview.style.color = "var(--primary)";
-
-    function updatePreview() {
-      const q = parseFloat(outQtyInp.value) || 0;
-      const r = parseFloat(ratioInp.value) || 0;
-      const totRaw = Number((q * r).toFixed(2));
-      calcPreview.textContent = "Consumo total materia prima: " + totRaw + " kg/und";
-    }
-    outQtyInp.addEventListener("input", updatePreview);
-    ratioInp.addEventListener("input", updatePreview);
-    updatePreview();
-
-    const procBtn = document.createElement("button");
-    procBtn.type = "button";
-    procBtn.className = "btn green";
-    procBtn.textContent = "Procesar y Descontar Materia Prima";
-    procBtn.onclick = function() {
-      const outProd = products.find(p => p.id === outSel.value);
-      const inProd = products.find(p => p.id === inSel.value);
-      const qtyProduced = parseFloat(outQtyInp.value) || 0;
-      const ratio = parseFloat(ratioInp.value) || 0;
-      if (!outProd || !inProd) return alert("Selecciona ambos productos.");
-      if (outProd.id === inProd.id) return alert("El producto elaborado y la materia prima deben ser diferentes.");
-      if (qtyProduced <= 0 || ratio <= 0) return alert("Ingresa cantidades válidas mayores a cero.");
-
-      const totalConsumed = Number((qtyProduced * ratio).toFixed(2));
-      if (Number(inProd.stock) < totalConsumed) {
-        return alert("Stock insuficiente de materia prima (" + inProd.name + "). Necesitas " + totalConsumed + " y hay " + inProd.stock + ".");
-      }
-
-      const today = new Date().toISOString().slice(0, 10);
-      inProd.stock = Math.max(0, Number((Number(inProd.stock) - totalConsumed).toFixed(2)));
-      outProd.stock = Number((Number(outProd.stock) + qtyProduced).toFixed(2));
-
-      if (!Array.isArray(state.kardex)) state.kardex = [];
-      state.kardex.unshift({
-        date: today, type: "Entrada", productId: outProd.id,
-        delta: qtyProduced, balance: outProd.stock,
-        ref: "Transformación (" + totalConsumed + " de " + inProd.name + ")"
-      });
-      state.kardex.unshift({
-        date: today, type: "Salida", productId: inProd.id,
-        delta: -totalConsumed, balance: inProd.stock,
-        ref: "Consumo para " + qtyProduced + "x " + outProd.name
-      });
-
-      saveState();
-      render();
-      alert("¡Transformación registrada! Se descontaron " + totalConsumed + " de " + inProd.name + " y se sumaron " + qtyProduced + " a " + outProd.name + ".");
-    };
-
-    function mkLbl(t, elN) { const l = document.createElement("label"); l.textContent = t; l.appendChild(elN); return l; }
-    formProc.appendChild(mkLbl("Producto a Elaborar (Frasco / Abono / Desh.)", outSel));
-    formProc.appendChild(mkLbl("Cant. a Producir", outQtyInp));
-    formProc.appendChild(mkLbl("Materia Prima a Descontar", inSel));
-    formProc.appendChild(mkLbl("Consumo por Unidad (kg)", ratioInp));
-    formProc.appendChild(procBtn);
-    procPanel.appendChild(formProc);
-    procPanel.appendChild(calcPreview);
-
-    // Insertar ambos paneles antes del panel del Kardex
-    appEl.insertBefore(summaryPanel, mainPanel);
-    appEl.insertBefore(procPanel, mainPanel);
-
-    // 3. Agregar boton Eliminar en filas del Kardex
-    const kTbl = mainPanel.querySelector("table");
-    if (kTbl && Array.isArray(state.kardex)) {
-      const thR = kTbl.querySelector("thead tr");
-      if (thR) { const th = document.createElement("th"); th.textContent = "Acción"; thR.appendChild(th); }
-      kTbl.querySelectorAll("tbody tr").forEach((tr, idx) => {
-        if (!state.kardex[idx]) return;
-        const td = document.createElement("td");
-        const bDel = document.createElement("button");
-        bDel.type = "button"; bDel.className = "btn red sm"; bDel.textContent = "Borrar";
-        bDel.onclick = function() {
-          if (confirm("¿Eliminar este registro del Kardex?")) {
-            state.kardex.splice(idx, 1);
-            saveState();
-            render();
-          }
-        };
-        td.appendChild(bDel);
-        tr.appendChild(td);
-      });
+      appEl.insertBefore(summaryPanel, mainPanel);
+      appEl.insertBefore(procPanel, mainPanel);
+    } finally {
+      running = false;
     }
   }
 
-  const obs = new MutationObserver(enhanceInventoryTab);
-  const appEl = document.getElementById("appContent");
-  if (appEl) obs.observe(appEl, { childList: true, subtree: true });
-  setTimeout(enhanceInventoryTab, 180);
+  setInterval(enhanceInventoryTab, 300);
 })();
 </script>
 </body>
