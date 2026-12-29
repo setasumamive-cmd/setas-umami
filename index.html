@@ -924,26 +924,37 @@ setInterval(() => pullFromCloud(false), 3000);
   window.__suV6Patched = true;
 
   window.fetchBcvRate = async function(notify) {
+    const u1 = "https://" + "https://dolarapi.com";
+    const u2 = "https://" + "pydolarve.org/api/v1/dollar?page=bcv";
+    let val = 0;
     try {
-      const res = await fetch("https://dolarapi.com" + Date.now());
-      if (!res.ok) throw new Error("HTTP " + res.status);
-      const data = await res.json();
-      const val = Number(data.promedio || data.venta || data.compra || 0);
-      if (val > 0) {
-        const rounded = Number(val.toFixed(2));
-        if (state.rate !== rounded || notify) {
-          state.rate = rounded;
-          const inp = document.getElementById("rateInput");
-          if (inp) inp.value = rounded;
-          saveState();
-          render();
-        }
-        if (notify) alert("Tasa BCV actualizada: Bs. " + rounded.toFixed(2));
-        return;
+      const r1 = await fetch(u1);
+      if (r1.ok) {
+        const d1 = await r1.json();
+        val = Number(d1.promedio || d1.venta || d1.compra || 0);
       }
-      throw new Error("Valor invalido");
-    } catch (e) {
-      if (notify) alert("No se pudo consultar la tasa BCV en este momento. Se mantiene Bs. " + state.rate);
+    } catch (e) {}
+    if (!val || val <= 0) {
+      try {
+        const r2 = await fetch(u2);
+        if (r2.ok) {
+          const d2 = await r2.json();
+          val = Number((d2.monitors && d2.monitors.usd && d2.monitors.usd.price) || d2.price || 0);
+        }
+      } catch (e) {}
+    }
+    if (val > 0) {
+      const rounded = Number(val.toFixed(2));
+      if (state.rate !== rounded || notify) {
+        state.rate = rounded;
+        const inp = document.getElementById("rateInput");
+        if (inp) inp.value = rounded;
+        saveState();
+        render();
+      }
+      if (notify) alert("Tasa BCV oficial actualizada: Bs. " + rounded.toFixed(2));
+    } else {
+      if (notify) alert("No se pudo conectar con los servidores BCV. Se mantiene Bs. " + state.rate);
     }
   };
 
