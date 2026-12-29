@@ -1173,5 +1173,132 @@ setInterval(() => pullFromCloud(false), 3000);
   setTimeout(enhanceOrdersTab, 150);
 })();
 </script>
+<script>
+(function(){
+  if (window.__suWaEnhanced) return;
+  window.__suWaEnhanced = true;
+
+  function formatPhoneVe(raw) {
+    let digits = String(raw || "").replace(/\D/g, "");
+    if (!digits) return "";
+    if (digits.startsWith("0")) digits = "58" + digits.slice(1);
+    else if (!digits.startsWith("58") && digits.length === 10) digits = "58" + digits;
+    return digits;
+  }
+
+  function enhanceWhatsAppTab() {
+    if (typeof state === "undefined" || state.activeTab !== "whatsapp") return;
+    const panel = document.querySelector("#appContent .panel");
+    if (!panel || panel.dataset.waEnhanced) return;
+    panel.dataset.waEnhanced = "1";
+
+    const ta = panel.querySelector("textarea");
+    const waLink = panel.querySelector("a.btn.green");
+    const copyBtn = panel.querySelector("button.btn.gold");
+    if (!ta) return;
+
+    const controls = document.createElement("div");
+    controls.className = "form-row";
+    controls.style.background = "var(--gold-soft)";
+    controls.style.border = "1px solid var(--gold)";
+    controls.style.padding = "10px";
+    controls.style.borderRadius = "8px";
+    controls.style.marginBottom = "10px";
+
+    const custSel = document.createElement("select");
+    const optGen = document.createElement("option");
+    optGen.value = "";
+    optGen.textContent = "Difusión General (Elegir contacto en WhatsApp)";
+    custSel.appendChild(optGen);
+    (state.customers || []).forEach(c => {
+      const o = document.createElement("option");
+      o.value = c.id;
+      o.textContent = c.name + (c.phone ? " (" + c.phone + ")" : " (Sin tel.)");
+      custSel.appendChild(o);
+    });
+
+    const tierSel = document.createElement("select");
+    [["both", "Detal y Mayor"], ["detal", "Solo Precios al Detal"], ["mayor", "Solo Precios al Mayor"]].forEach(([v, t]) => {
+      const o = document.createElement("option"); o.value = v; o.textContent = t; tierSel.appendChild(o);
+    });
+
+    const currSel = document.createElement("select");
+    [["both", "USD ($) y Bolívares (Bs.)"], ["usd", "Solo USD ($)"], ["bs", "Solo Bolívares (Bs.)"]].forEach(([v, t]) => {
+      const o = document.createElement("option"); o.value = v; o.textContent = t; currSel.appendChild(o);
+    });
+
+    const noteInp = document.createElement("input");
+    noteInp.placeholder = "Ej. Cosecha fresca hoy en Maracay";
+    noteInp.style.minWidth = "210px";
+
+    function wrapLbl(txt, elNode) {
+      const l = document.createElement("label");
+      l.textContent = txt;
+      l.appendChild(elNode);
+      return l;
+    }
+
+    controls.appendChild(wrapLbl("Destinatario", custSel));
+    controls.appendChild(wrapLbl("Tarifa a mostrar", tierSel));
+    controls.appendChild(wrapLbl("Moneda", currSel));
+    controls.appendChild(wrapLbl("Nota del día (opcional)", noteInp));
+    panel.insertBefore(controls, ta);
+
+    function fmtPrice(usdVal) {
+      const u = "$" + Number(usdVal || 0).toFixed(2);
+      const b = "Bs. " + (Number(usdVal || 0) * Number(state.rate || 1)).toFixed(2);
+      if (currSel.value === "usd") return "*" + u + "*";
+      if (currSel.value === "bs") return "*" + b + "*";
+      return "*" + u + "* (" + b + ")";
+    }
+
+    function rebuildMessage() {
+      const cust = (state.customers || []).find(c => c.id === custSel.value);
+      const greet = cust ? "Hola *" + cust.name + "*, te compartimos nuestra disponibilidad del día:\n\n" : "Disponibilidad y precios del día:\n\n";
+      const avail = (state.products || []).filter(p => Number(p.stock) > 0);
+      const lines = avail.length ? avail.map(p => {
+        let priceTxt = "";
+        if (tierSel.value === "detal") priceTxt = "Detal " + fmtPrice(p.detal);
+        else if (tierSel.value === "mayor") priceTxt = "Mayor " + fmtPrice(p.mayor) + " (mín. " + p.minMayor + " und.)";
+        else priceTxt = "Detal " + fmtPrice(p.detal) + " | Mayor " + fmtPrice(p.mayor) + " (desde " + p.minMayor + " und.)";
+        return "• *" + p.name + "* (Disp: " + p.stock + "): " + priceTxt;
+      }).join("\n") : "• Consulta disponibilidad de cosecha fresca para hoy.";
+
+      const extra = noteInp.value.trim() ? "\n\n📌 *" + noteInp.value.trim() + "*" : "";
+      const fullMsg = "*SETAS UMAMI — Maracay, Edo. Aragua*\n" + greet + lines + extra + "\n\n_«Procesos Agroproductivos y Biotecnológicos para Setas de Elite»_";
+      ta.value = fullMsg;
+
+      if (waLink) {
+        const phone = cust ? formatPhoneVe(cust.phone) : "";
+        waLink.href = "https://" + "wa.me/" + phone + "?text=" + encodeURIComponent(fullMsg);
+        waLink.textContent = phone ? "Enviar directo a " + cust.name : "Abrir en WhatsApp";
+      }
+    }
+
+    [custSel, tierSel, currSel].forEach(s => s.addEventListener("change", rebuildMessage));
+    noteInp.addEventListener("input", rebuildMessage);
+    ta.addEventListener("input", function() {
+      if (waLink) {
+        const cust = (state.customers || []).find(c => c.id === custSel.value);
+        const phone = cust ? formatPhoneVe(cust.phone) : "";
+        waLink.href = "https://" + "wa.me/" + phone + "?text=" + encodeURIComponent(ta.value);
+      }
+    });
+    if (copyBtn) {
+      copyBtn.onclick = function() {
+        if (navigator.clipboard) navigator.clipboard.writeText(ta.value);
+        alert("Mensaje de catálogo copiado al portapapeles.");
+      };
+    }
+
+    rebuildMessage();
+  }
+
+  const obs = new MutationObserver(enhanceWhatsAppTab);
+  const appEl = document.getElementById("appContent");
+  if (appEl) obs.observe(appEl, { childList: true, subtree: true });
+  setTimeout(enhanceWhatsAppTab, 180);
+})();
+</script>
 </body>
 </html>
