@@ -1015,5 +1015,47 @@ setInterval(() => pullFromCloud(false), 3000);
   setTimeout(function(){ window.fetchBcvRate(false); }, 1200);
 })();
 </script>
+<script>
+(function(){
+  window.fetchBcvRate = async function(notify) {
+    const u1 = "https://" + "ve." + "dolarapi" + ".com/v1/dolares/oficial";
+    const u2 = "https://" + "open.er-" + "api" + ".com/v6/latest/USD";
+    let val = 0;
+
+    try {
+      const r1 = await fetch(u1);
+      if (r1.ok) {
+        const d1 = await r1.json();
+        val = Number(d1.promedio || d1.venta || d1.compra || 0);
+      }
+    } catch (e) {}
+
+    if (!val || val <= 0) {
+      try {
+        const r2 = await fetch(u2);
+        if (r2.ok) {
+          const d2 = await r2.json();
+          val = Number((d2.rates && d2.rates.VES) || 0);
+        }
+      } catch (e) {}
+    }
+
+    if (val > 0) {
+      const rounded = Number(val.toFixed(2));
+      if (state.rate !== rounded || notify) {
+        state.rate = rounded;
+        const inp = document.getElementById("rateInput");
+        if (inp) inp.value = rounded;
+        saveState();
+        render();
+      }
+      if (notify) alert("Tasa BCV actualizada: Bs. " + rounded.toFixed(2));
+    } else {
+      if (notify) alert("Sin conexion con el servidor BCV. Se mantiene Bs. " + state.rate);
+    }
+  };
+  setTimeout(function(){ window.fetchBcvRate(false); }, 1800);
+})();
+</script>
 </body>
 </html>
