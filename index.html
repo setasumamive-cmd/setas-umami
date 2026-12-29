@@ -1301,147 +1301,128 @@ setInterval(() => pullFromCloud(false), 3000);
 })();
 </script>
 
+
 <script>
 (function(){
-  if (window.__suInvClean) return;
-  window.__suInvClean = true;
-  let running = false;
-
-  function enhanceInventoryTab() {
-    if (running || typeof state === "undefined" || state.activeTab !== "inventory") return;
+  function injectInventoryPanels() {
+    const activeBtn = document.querySelector("#navBar button.active");
+    if (!activeBtn || !activeBtn.textContent.toLowerCase().includes("inventario")) return;
     const appEl = document.getElementById("appContent");
-    const mainPanel = appEl ? appEl.querySelector(".panel") : null;
-    if (!mainPanel || mainPanel.dataset.invDone) return;
+    if (!appEl || document.getElementById("suInvSummaryBox")) return;
 
-    running = true;
-    try {
-      mainPanel.dataset.invDone = "1";
-      const products = Array.isArray(state.products) ? state.products : [];
-      const orders = Array.isArray(state.orders) ? state.orders : [];
+    const firstPanel = appEl.querySelector(".panel");
+    if (!firstPanel) return;
 
-      const committedMap = {};
-      orders.forEach(o => {
-        if (o.status !== "Despachado" && Array.isArray(o.items)) {
-          o.items.forEach(it => {
-            committedMap[it.productId] = (committedMap[it.productId] || 0) + (Number(it.qty) || 0);
-          });
-        }
-      });
+    const st = (typeof state !== "undefined" && state) ? state : JSON.parse(localStorage.getItem("su_erp_v5") || localStorage.getItem("setas_umami_erp_v5") || "{}");
+    const products = Array.isArray(st.products) ? st.products : Object.values(st.products || {});
+    const orders = Array.isArray(st.orders) ? st.orders : Object.values(st.orders || {});
+    const rate = Number(st.rate) || 1;
 
-      let totalValUsd = 0, totalCommitted = 0, alertCount = 0;
-      products.forEach(p => {
-        const st = Number(p.stock) || 0;
-        const minSt = Number(p.minStock) || 5;
-        totalValUsd += st * (Number(p.mayor) || Number(p.detal) || 0);
-        totalCommitted += (committedMap[p.id] || 0);
-        if (st <= minSt) alertCount++;
-      });
-
-      const summaryPanel = document.createElement("div");
-      summaryPanel.className = "panel";
-      summaryPanel.innerHTML =
-        '<h3>Existencias, Valorización y Alertas de Stock</h3>' +
-        '<div class="kpis">' +
-          '<div class="kpi"><div class="lbl">Valorización Inventario</div><div class="val">
-</html>
- + totalValUsd.toFixed(2) + '</div></div>' +
-          '<div class="kpi"><div class="lbl">Valorización en Bs.</div><div class="val">Bs. ' + (totalValUsd * Number(state.rate || 1)).toFixed(2) + '</div></div>' +
-          '<div class="kpi"><div class="lbl">Comprometido Preventas</div><div class="val">' + totalCommitted + '</div></div>' +
-          '<div class="kpi"><div class="lbl">Alertas Stock Bajo</div><div class="val" style="color:' + (alertCount > 0 ? 'var(--red)' : 'var(--green)') + ';">' + alertCount + '</div></div>' +
-        '</div>';
-
-      const tblStock = document.createElement("table");
-      tblStock.innerHTML = '<thead><tr><th>Producto</th><th>Stock Físico</th><th>Comprometido</th><th>Disponible</th><th>Valor ($)</th><th>Estado</th></tr></thead>';
-      const tbStock = document.createElement("tbody");
-      products.forEach(p => {
-        const phys = Number(p.stock) || 0;
-        const comm = committedMap[p.id] || 0;
-        const avail = Math.max(0, Number((phys - comm).toFixed(2)));
-        const minSt = Number(p.minStock) || 5;
-        const valUsd = phys * (Number(p.mayor) || Number(p.detal) || 0);
-        let bCls = "b-ok", bTxt = "Óptimo";
-        if (phys <= 0) { bCls = "b-bad"; bTxt = "Agotado"; }
-        else if (phys <= minSt || avail <= minSt) { bCls = "b-warn"; bTxt = "Bajo (Mín: " + minSt + ")"; }
-
-        const tr = document.createElement("tr");
-        tr.innerHTML = '<td><strong>' + p.name + '</strong></td><td>' + phys + '</td><td>' + comm + '</td><td><strong>' + avail + '</strong></td><td>
-</html>
- + valUsd.toFixed(2) + '</td><td><span class="badge ' + bCls + '">' + bTxt + '</span></td>';
-        tbStock.appendChild(tr);
-      });
-      tblStock.appendChild(tbStock);
-      summaryPanel.appendChild(tblStock);
-
-      const procPanel = document.createElement("div");
-      procPanel.className = "panel";
-      procPanel.style.background = "var(--gold-soft)";
-      procPanel.style.borderColor = "var(--gold)";
-      procPanel.innerHTML = '<h3>Procesamiento y Transformación (Conservas, Deshidratados y Abono)</h3>';
-
-      const formProc = document.createElement("div");
-      formProc.className = "form-row";
-      const outSel = document.createElement("select");
-      const inSel = document.createElement("select");
-      products.forEach(p => {
-        const o1 = document.createElement("option"); o1.value = p.id; o1.textContent = p.name + " (Stock: " + p.stock + ")"; outSel.appendChild(o1);
-        const o2 = document.createElement("option"); o2.value = p.id; o2.textContent = p.name + " (Disp: " + p.stock + ")"; inSel.appendChild(o2);
-      });
-      if (products.length > 1) outSel.selectedIndex = 1;
-
-      const outQtyInp = document.createElement("input");
-      outQtyInp.type = "number"; outQtyInp.step = "1"; outQtyInp.min = "1"; outQtyInp.value = "10"; outQtyInp.style.width = "80px";
-      const ratioInp = document.createElement("input");
-      ratioInp.type = "number"; ratioInp.step = "0.01"; ratioInp.min = "0.01"; ratioInp.value = "0.35"; ratioInp.style.width = "85px";
-
-      const prevSpan = document.createElement("div");
-      prevSpan.style.fontWeight = "700"; prevSpan.style.fontSize = "0.84rem"; prevSpan.style.color = "var(--primary)";
-      function updPrev() {
-        const tot = Number(((parseFloat(outQtyInp.value) || 0) * (parseFloat(ratioInp.value) || 0)).toFixed(2));
-        prevSpan.textContent = "Consumo total de materia prima: " + tot + " kg/und";
+    const commMap = {};
+    orders.forEach(o => {
+      if (o && o.status !== "Despachado" && o.items) {
+        const its = Array.isArray(o.items) ? o.items : Object.values(o.items);
+        its.forEach(it => { commMap[it.productId] = (commMap[it.productId] || 0) + (Number(it.qty) || 0); });
       }
-      outQtyInp.addEventListener("input", updPrev);
-      ratioInp.addEventListener("input", updPrev);
-      updPrev();
+    });
 
-      const procBtn = document.createElement("button");
-      procBtn.type = "button"; procBtn.className = "btn green"; procBtn.textContent = "Procesar y Descontar";
-      procBtn.onclick = function() {
-        const outP = products.find(p => p.id === outSel.value);
-        const inP = products.find(p => p.id === inSel.value);
-        const q = parseFloat(outQtyInp.value) || 0;
-        const r = parseFloat(ratioInp.value) || 0;
-        if (!outP || !inP || outP.id === inP.id) return alert("Elige dos productos distintos.");
-        if (q <= 0 || r <= 0) return alert("Ingresa cantidades válidas.");
-        const cons = Number((q * r).toFixed(2));
-        if (Number(inP.stock) < cons) return alert("Stock insuficiente de " + inP.name + " (Necesitas " + cons + ").");
+    let totUsd = 0, totComm = 0, alerts = 0;
+    products.forEach(p => {
+      const s = Number(p.stock) || 0, m = Number(p.minStock) || 5;
+      totUsd += s * (Number(p.mayor) || Number(p.detal) || 0);
+      totComm += (commMap[p.id] || 0);
+      if (s <= m) alerts++;
+    });
 
-        const td = new Date().toISOString().slice(0, 10);
-        inP.stock = Math.max(0, Number((Number(inP.stock) - cons).toFixed(2)));
-        outP.stock = Number((Number(outP.stock) + q).toFixed(2));
+    const box1 = document.createElement("div");
+    box1.id = "suInvSummaryBox";
+    box1.className = "panel";
+    box1.innerHTML =
+      '<h3>Existencias, Valorización y Alertas de Stock</h3>' +
+      '<div class="kpis">' +
+        '<div class="kpi"><div class="lbl">Valorización Inventario</div><div class="val">
+</html>
+ + totUsd.toFixed(2) + '</div></div>' +
+        '<div class="kpi"><div class="lbl">Valorización en Bs.</div><div class="val">Bs. ' + (totUsd * rate).toFixed(2) + '</div></div>' +
+        '<div class="kpi"><div class="lbl">Comprometido Preventas</div><div class="val">' + totComm + '</div></div>' +
+        '<div class="kpi"><div class="lbl">Alertas Stock Bajo</div><div class="val" style="color:' + (alerts > 0 ? 'var(--red)' : 'var(--green)') + ';">' + alerts + '</div></div>' +
+      '</div>';
+
+    const t1 = document.createElement("table");
+    t1.innerHTML = '<thead><tr><th>Producto</th><th>Stock Físico</th><th>Comprometido</th><th>Disponible Real</th><th>Valorizado ($)</th><th>Estado</th></tr></thead>';
+    const tb1 = document.createElement("tbody");
+    products.forEach(p => {
+      const phys = Number(p.stock) || 0, comm = commMap[p.id] || 0;
+      const avail = Math.max(0, Number((phys - comm).toFixed(2)));
+      const minS = Number(p.minStock) || 5, valU = phys * (Number(p.mayor) || Number(p.detal) || 0);
+      const cls = phys <= 0 ? "b-bad" : (phys <= minS || avail <= minS ? "b-warn" : "b-ok");
+      const txt = phys <= 0 ? "Agotado" : (phys <= minS || avail <= minS ? "Stock Bajo (Mín: " + minS + ")" : "Óptimo");
+      const tr = document.createElement("tr");
+      tr.innerHTML = '<td><strong>' + p.name + '</strong></td><td>' + phys + '</td><td>' + comm + '</td><td><strong>' + avail + '</strong></td><td>
+</html>
+ + valU.toFixed(2) + '</td><td><span class="badge ' + cls + '">' + txt + '</span></td>';
+      tb1.appendChild(tr);
+    });
+    t1.appendChild(tb1);
+    box1.appendChild(t1);
+
+    const box2 = document.createElement("div");
+    box2.id = "suInvTransformBox";
+    box2.className = "panel";
+    box2.style.background = "var(--gold-soft)";
+    box2.style.borderColor = "var(--gold)";
+    box2.innerHTML = '<h3>Procesamiento y Transformación (Frascos, Deshidratados y Abono)</h3>';
+
+    const row = document.createElement("div");
+    row.className = "form-row";
+    const outS = document.createElement("select"), inS = document.createElement("select");
+    products.forEach(p => {
+      const o1 = document.createElement("option"); o1.value = p.id; o1.textContent = p.name + " (Stock: " + p.stock + ")"; outS.appendChild(o1);
+      const o2 = document.createElement("option"); o2.value = p.id; o2.textContent = p.name + " (Disp: " + p.stock + ")"; inS.appendChild(o2);
+    });
+    if (products.length > 1) outS.selectedIndex = 1;
+
+    const qIn = document.createElement("input"); qIn.type = "number"; qIn.value = "10"; qIn.style.width = "75px";
+    const rIn = document.createElement("input"); rIn.type = "number"; rIn.step = "0.01"; rIn.value = "0.35"; rIn.style.width = "80px";
+    const info = document.createElement("div"); info.style.fontWeight = "700"; info.style.fontSize = "0.84rem";
+    const calc = () => { info.textContent = "Consumo materia prima: " + Number(((+qIn.value||0) * (+rIn.value||0)).toFixed(2)) + " kg/und"; };
+    qIn.addEventListener("input", calc); rIn.addEventListener("input", calc); calc();
+
+    const btn = document.createElement("button"); btn.type = "button"; btn.className = "btn green"; btn.textContent = "Procesar y Descontar";
+    btn.onclick = () => {
+      const outP = products.find(p => p.id === outS.value), inP = products.find(p => p.id === inS.value);
+      const q = +qIn.value || 0, r = +rIn.value || 0;
+      if (!outP || !inP || outP.id === inP.id) return alert("Selecciona productos diferentes.");
+      const cons = Number((q * r).toFixed(2));
+      if (cons <= 0 || q <= 0) return alert("Cantidades inválidas.");
+      if (Number(inP.stock) < cons) return alert("Stock insuficiente de " + inP.name);
+
+      inP.stock = Math.max(0, Number((Number(inP.stock) - cons).toFixed(2)));
+      outP.stock = Number((Number(outP.stock) + q).toFixed(2));
+      if (typeof state !== "undefined") {
         if (!Array.isArray(state.kardex)) state.kardex = [];
+        const td = new Date().toISOString().slice(0, 10);
         state.kardex.unshift({ date: td, type: "Entrada", productId: outP.id, delta: q, balance: outP.stock, ref: "Elaboración (" + cons + " " + inP.name + ")" });
-        state.kardex.unshift({ date: td, type: "Salida", productId: inP.id, delta: -cons, balance: inP.stock, ref: "Consumo para " + q + "x " + outP.name });
-        saveState();
-        render();
-      };
+        state.kardex.unshift({ date: td, type: "Salida", productId: inP.id, delta: -cons, balance: inP.stock, ref: "Consumo " + q + "x " + outP.name });
+        if (typeof saveState === "function") saveState();
+        if (typeof render === "function") render();
+      }
+    };
 
-      function mkL(t, elN) { const l = document.createElement("label"); l.textContent = t; l.appendChild(elN); return l; }
-      formProc.appendChild(mkL("Producto a Elaborar", outSel));
-      formProc.appendChild(mkL("Cant. Producir", outQtyInp));
-      formProc.appendChild(mkL("Materia Prima", inSel));
-      formProc.appendChild(mkL("Consumo/Und (kg)", ratioInp));
-      formProc.appendChild(procBtn);
-      procPanel.appendChild(formProc);
-      procPanel.appendChild(prevSpan);
+    const lbl = (t, el) => { const l = document.createElement("label"); l.textContent = t; l.appendChild(el); return l; };
+    row.appendChild(lbl("Producto a Elaborar", outS));
+    row.appendChild(lbl("Cantidad", qIn));
+    row.appendChild(lbl("Materia Prima", inS));
+    row.appendChild(lbl("Consumo/Und", rIn));
+    row.appendChild(btn);
+    box2.appendChild(row);
+    box2.appendChild(info);
 
-      appEl.insertBefore(summaryPanel, mainPanel);
-      appEl.insertBefore(procPanel, mainPanel);
-    } finally {
-      running = false;
-    }
+    appEl.insertBefore(box2, firstPanel);
+    appEl.insertBefore(box1, box2);
   }
 
-  setInterval(enhanceInventoryTab, 300);
+  setInterval(injectInventoryPanels, 250);
 })();
 </script>
 </body>
