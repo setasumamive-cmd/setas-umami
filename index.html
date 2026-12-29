@@ -918,5 +918,91 @@ setInterval(() => pullFromCloud(false), 3000);
   setTimeout(attachRowActions, 150);
 })();
 </script>
+<script>
+(function(){
+  if (window.__suV6Patched) return;
+  window.__suV6Patched = true;
+
+  window.fetchBcvRate = async function(notify) {
+    try {
+      const res = await fetch("https://dolarapi.com" + Date.now());
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      const data = await res.json();
+      const val = Number(data.promedio || data.venta || data.compra || 0);
+      if (val > 0) {
+        const rounded = Number(val.toFixed(2));
+        if (state.rate !== rounded || notify) {
+          state.rate = rounded;
+          const inp = document.getElementById("rateInput");
+          if (inp) inp.value = rounded;
+          saveState();
+          render();
+        }
+        if (notify) alert("Tasa BCV actualizada: Bs. " + rounded.toFixed(2));
+        return;
+      }
+      throw new Error("Valor invalido");
+    } catch (e) {
+      if (notify) alert("No se pudo consultar la tasa BCV en este momento. Se mantiene Bs. " + state.rate);
+    }
+  };
+
+  function enhanceHeaderAndCatalog() {
+    const rateInp = document.getElementById("rateInput");
+    if (rateInp && !document.getElementById("btnBcvSync")) {
+      const btn = document.createElement("button");
+      btn.id = "btnBcvSync";
+      btn.type = "button";
+      btn.className = "btn gold sm";
+      btn.style.marginLeft = "6px";
+      btn.textContent = "BCV";
+      btn.title = "Actualizar tasa oficial BCV ahora";
+      btn.onclick = function() { window.fetchBcvRate(true); };
+      rateInp.parentElement.appendChild(btn);
+    }
+
+    if (typeof state !== "undefined" && state.activeTab === "catalog") {
+      if (!Array.isArray(state.products)) state.products = [];
+      const panel = document.querySelector("#appContent .panel");
+      if (!panel || panel.dataset.v6Fixed) return;
+      panel.dataset.v6Fixed = "1";
+
+      const inputs = panel.querySelectorAll(".form-row input");
+      const actionBtn = panel.querySelector(".form-row button.btn");
+      if (inputs.length >= 5 && actionBtn) {
+        const isEditing = actionBtn.textContent.toLowerCase().includes("guardar");
+        if (!isEditing) {
+          actionBtn.onclick = function() {
+            const name = inputs[0].value.trim();
+            if (!name) return alert("Escribe el nombre del producto.");
+            const detal = parseFloat(inputs[1].value) || 0;
+            const mayor = parseFloat(inputs[2].value) || 0;
+            const minMayor = parseFloat(inputs[3].value) || 1;
+            const stock = parseFloat(inputs[4].value) || 0;
+            if (!Array.isArray(state.products)) state.products = [];
+            state.products.push({
+              id: "p" + Date.now(),
+              name: name,
+              detal: detal,
+              mayor: mayor,
+              minMayor: minMayor,
+              stock: stock,
+              minStock: 5
+            });
+            saveState();
+            render();
+          };
+        }
+      }
+    }
+  }
+
+  const obs = new MutationObserver(enhanceHeaderAndCatalog);
+  const appEl = document.getElementById("appContent");
+  if (appEl) obs.observe(appEl, { childList: true, subtree: true });
+  setTimeout(enhanceHeaderAndCatalog, 150);
+  setTimeout(function(){ window.fetchBcvRate(false); }, 1200);
+})();
+</script>
 </body>
 </html>
