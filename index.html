@@ -177,7 +177,7 @@ function applyRemoteData(remote, forceApply) {
   const keepReceipt = state.selectedReceipt;
   const base = JSON.parse(JSON.stringify(DEFAULT_STATE));
   const merged = Object.assign(base, remote);
-  const hasCloudData = raw && typeof raw === "object" && (raw.updatedAt > 0 || raw._init); ["users","products","customers","orders","sales","receivables","kardex","batches","rooms","envLogs","expenses"].forEach(k => { if (hasCloudData && !raw[k] && k !== "users" && k !== "rooms") { m[k] = []; return; }
+  ["users","products","customers","orders","sales","receivables","kardex","batches","rooms","envLogs","expenses"].forEach(k => { if (raw && raw.updatedAt > 0 && !raw[k] && k !== "users" && k !== "rooms") { m[k] = []; return; }
     merged[k] = normalizeArray(remote[k], (k === "sales" || k === "receivables") ? [] : base[k]);
   });
   merged.activeTab = keepTab;
