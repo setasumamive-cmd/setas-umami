@@ -2718,5 +2718,300 @@ pipeBox.appendChild(boxSub);
 appEl.appendChild(pipeBox);
 }
 setInterval(construirFlujoPorEtapas, 250);
+})();rn</script>rn<script>
+(function(){
+  if (window.__suModalEtapasV1) return;
+  window.__suModalEtapasV1 = true;
+
+  function ce(tag, css, txt) {
+    var el = document.createElement(tag);
+    if (css) el.style.cssText = css;
+    if (txt !== undefined && txt !== null) el.textContent = String(txt);
+    return el;
+  }
+
+  function normEtapa(stStr) {
+    if (!stStr) return "Inoculación";
+    var s = stStr.toLowerCase();
+    if (s.indexOf("incub") !== -1) return "Incubación";
+    if (s.indexOf("fruct") !== -1 || s.indexOf("cosech") !== -1) return "Fructificación / Cosecha";
+    if (s.indexOf("final") !== -1 || s.indexOf("compost") !== -1 || s.indexOf("agotad") !== -1) return "Finalizado / Sustrato Agotado";
+    return "Inoculación";
+  }
+
+  var ETAPAS_META = {
+    "Inoculación": { titulo: "1. Inoculación", color: "#1565c0", bg: "#e3f2fd", sig: "Incubación", btnSig: "Terminar Inoculación → Incubación" },
+    "Incubación": { titulo: "2. Incubación", color: "#b26a00", bg: "#fff8e1", sig: "Fructificación / Cosecha", btnSig: "Colonización Lista → Fructificación" },
+    "Fructificación / Cosecha": { titulo: "3. Fructificación / Cosecha", color: "#2e7d32", bg: "#e8f5e9", sig: "Finalizado / Sustrato Agotado", btnSig: "Cerrar Cosecha → Sustrato Agotado" },
+    "Finalizado / Sustrato Agotado": { titulo: "4. Sustrato Agotado", color: "#4e342e", bg: "#efebe9", sig: null, btnSig: null }
+  };
+
+  function cerrarModalEtapa() {
+    var m = document.getElementById("suModalEtapaOverlay");
+    if (m) m.remove();
+  }
+
+  function abrirModalEtapa(etapaId, lotePreseleccionadoId) {
+    cerrarModalEtapa();
+
+    var st = (typeof state !== "undefined" && state) ? state : {};
+    if (!Array.isArray(st.batches)) st.batches = [];
+    if (!Array.isArray(st.products)) st.products = [];
+    if (!Array.isArray(st.harvestLogs)) st.harvestLogs = [];
+    if (!Array.isArray(st.discardLogs)) st.discardLogs = [];
+    if (!Array.isArray(st.spentLogs)) st.spentLogs = [];
+
+    var meta = ETAPAS_META[etapaId] || ETAPAS_META["Inoculación"];
+    var lotes = st.batches.filter(function(b) { return normEtapa(b.stage) === etapaId; });
+    var hoy = new Date().toISOString().slice(0, 10);
+
+    // Fondo oscuro flotante
+    var overlay = ce("div",
+      "position:fixed;inset:0;background:rgba(25,14,13,0.68);z-index:9999;display:flex;align-items:center;justify-content:center;padding:12px;backdrop-filter:blur(2px);"
+    );
+    overlay.id = "suModalEtapaOverlay";
+    overlay.onclick = function(e) { if (e.target === overlay) cerrarModalEtapa(); };
+
+    // Ventana rectangular vertical con bordes redondeados (ideal celular)
+    var card = ce("div",
+      "width:100%;max-width:440px;max-height:90vh;overflow-y:auto;background:#ffffff;border-radius:20px;border:2px solid " + meta.color + ";box-shadow:0 16px 40px rgba(0,0,0,0.35);display:flex;flex-direction:column;"
+    );
+
+    // Cabecera de la ventana
+    var head = ce("div",
+      "background:" + meta.color + ";color:#fff;padding:14px 16px;border-radius:17px 17px 0 0;display:flex;justify-content:space-between;align-items:center;position:sticky;top:0;z-index:2;"
+    );
+    var headTitle = ce("div");
+    headTitle.appendChild(ce("div", "font-size:1.05rem;font-weight:800;", meta.titulo));
+    headTitle.appendChild(ce("div", "font-size:0.76rem;opacity:0.9;", lotes.length + " lote(s) activo(s) en esta fase"));
+    var btnCloseX = ce("button", "background:rgba(255,255,255,0.2);color:#fff;border:none;border-radius:50%;width:32px;height:32px;font-size:1rem;font-weight:700;cursor:pointer;", "✕");
+    btnCloseX.type = "button";
+    btnCloseX.onclick = cerrarModalEtapa;
+    head.appendChild(headTitle);
+    head.appendChild(btnCloseX);
+    card.appendChild(head);
+
+    // Cuerpo vertical interior
+    var body = ce("div", "padding:16px;display:flex;flex-direction:column;gap:14px;");
+
+    if (lotes.length === 0) {
+      body.appendChild(ce("div", "background:" + meta.bg + ";color:" + meta.color + ";padding:16px;border-radius:12px;text-align:center;font-weight:600;font-size:0.88rem;",
+        "No hay lotes en '" + etapaId + "' actualmente."
+      ));
+    } else {
+      // Selector grande de Lote dentro de la etapa
+      var boxSel = ce("div", "background:" + meta.bg + ";padding:12px;border-radius:12px;border:1px solid " + meta.color + ";");
+      boxSel.appendChild(ce("div", "font-size:0.78rem;font-weight:700;color:" + meta.color + ";margin-bottom:5px;", "SELECCIONA EL LOTE A OPERAR:"));
+      var selLote = ce("select", "width:100%;padding:10px;font-size:0.92rem;font-weight:700;border-radius:10px;border:1.5px solid " + meta.color + ";background:#fff;");
+      lotes.forEach(function(b) {
+        var o = ce("option", null, b.id + " • " + b.strain);
+        o.value = b.id;
+        if (lotePreseleccionadoId && b.id === lotePreseleccionadoId) o.selected = true;
+        selLote.appendChild(o);
+      });
+      boxSel.appendChild(selLote);
+
+      var infoLoteDiv = ce("div", "margin-top:8px;font-size:0.82rem;color:#271918;line-height:1.45;");
+      boxSel.appendChild(infoLoteDiv);
+      body.appendChild(boxSel);
+
+      // Contenedor dinamico de formularios para el lote elegido
+      var formArea = ce("div", "display:flex;flex-direction:column;gap:12px;");
+      body.appendChild(formArea);
+
+      function getLoteActual() {
+        return lotes.find(function(x) { return x.id === selLote.value; }) || lotes[0];
+      }
+
+      function renderContenidoLote() {
+        var b = getLoteActual();
+        if (!b) return;
+        var bInit = Number(b.blocks) || 0;
+        var bDisc = Number(b.discardedBlocks) || 0;
+        var bAct = Math.max(0, bInit - bDisc);
+        var pBlq = Number(b.blockWeight) || (bInit > 0 ? Number((Number(b.substrateKg || 0) / bInit).toFixed(2)) : 0);
+        var sustAct = Number((bAct * pBlq).toFixed(2));
+        var cosKg = Number(b.harvestedKg) || 0;
+        var ebReal = sustAct > 0 ? ((cosKg / sustAct) * 100).toFixed(1) : "0.0";
+        var kgBlq = bAct > 0 ? (cosKg / bAct).toFixed(2) : "0.00";
+
+        infoLoteDiv.innerHTML =
+          "<strong>Bloques activos:</strong> " + bAct + " / " + bInit + (bDisc > 0 ? " <span style='color:var(--red);'>(-" + bDisc + " desc.)</span>" : "") +
+          " • <strong>Sustrato sano:</strong> " + sustAct + " kg<br>" +
+          "<strong>Cosechado:</strong> " + cosKg + " kg • <strong>EB Real:</strong> " + ebReal + "% (" + kgBlq + " kg/blq)";
+
+        formArea.innerHTML = "";
+
+        function mkField(lblTxt, inpEl) {
+          var w = ce("div", "display:flex;flex-direction:column;gap:4px;");
+          w.appendChild(ce("span", "font-size:0.78rem;font-weight:700;color:#6b5856;", lblTxt));
+          inpEl.style.width = "100%";
+          inpEl.style.padding = "9px 10px";
+          inpEl.style.borderRadius = "10px";
+          inpEl.style.fontSize = "0.92rem";
+          w.appendChild(inpEl);
+          return w;
+        }
+
+        // 1. SI ES FRUCTIFICACIÓN: FORMULARIO VERTICAL DE COSECHA DIARIA
+        if (etapaId === "Fructificación / Cosecha") {
+          var cardCos = ce("div", "background:#f2faf3;border:1.5px solid #b7d9ba;border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:10px;");
+          cardCos.appendChild(ce("div", "font-weight:800;color:var(--green);font-size:0.9rem;", "Registrar Cosecha del Día"));
+
+          var iFecC = ce("input"); iFecC.type = "date"; iFecC.value = hoy;
+          var sOl = ce("select");
+          ["1.ª Oleada (Flush 1)", "2.ª Oleada (Flush 2)", "3.ª Oleada (Flush 3)", "4.ª Oleada / Residual"].forEach(function(fl) {
+            var o = ce("option", null, fl); o.value = fl; sOl.appendChild(o);
+          });
+          var sPr = ce("select");
+          st.products.forEach(function(p) {
+            var n = (p.name || "").toLowerCase();
+            if (n.indexOf("sustrato agotado") === -1 && n.indexOf("compost") === -1) {
+              var o = ce("option", null, p.name); o.value = p.id; sPr.appendChild(o);
+            }
+          });
+          var iKg = ce("input"); iKg.type = "number"; iKg.step = "0.1"; iKg.min = "0.1"; iKg.placeholder = "Ej. 4.5";
+
+          var bSaveC = ce("button", "width:100%;padding:11px;border-radius:10px;font-size:0.92rem;", "+ Guardar Cosecha en Inventario");
+          bSaveC.type = "button"; bSaveC.className = "btn green";
+          bSaveC.onclick = function() {
+            var kg = parseFloat(iKg.value) || 0;
+            if (kg <= 0) return alert("Ingresa los kilogramos cosechados.");
+            b.harvestedKg = Number(((Number(b.harvestedKg) || 0) + kg).toFixed(2));
+            if (typeof adjStock === "function") adjStock(sPr.value, kg, "Cosecha " + b.id + " (" + sOl.value + ")");
+            else if (typeof adjustStock === "function") adjustStock(sPr.value, kg, "Cosecha " + b.id);
+            st.harvestLogs.unshift({ date: iFecC.value || hoy, batchId: b.id, flush: sOl.value, productId: sPr.value, kg: kg });
+            if (typeof saveState === "function") saveState();
+            if (typeof render === "function") render();
+            abrirModalEtapa(etapaId, b.id);
+          };
+
+          cardCos.appendChild(mkField("Fecha de Cosecha", iFecC));
+          cardCos.appendChild(mkField("Oleada / Flush", sOl));
+          cardCos.appendChild(mkField("Producto Comercial Destino", sPr));
+          cardCos.appendChild(mkField("Peso Cosechado (kg)", iKg));
+          cardCos.appendChild(bSaveC);
+          formArea.appendChild(cardCos);
+        }
+
+        // 2. SI ES INCUBACIÓN O FRUCTIFICACIÓN: FORMULARIO VERTICAL DE DESCARTE DE BLOQUES
+        if (etapaId === "Incubación" || etapaId === "Fructificación / Cosecha") {
+var cardDisc = ce("div", "background:#fff5f5;border:1.5px solid #f5c6cb;border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:10px;");
+cardDisc.appendChild(ce("div", "font-weight:800;color:var(--red);font-size:0.9rem;", "Registrar Descarte de Bloques"));
+var iFecD = ce("input"); iFecD.type = "date"; iFecD.value = hoy;
+var iCantD = ce("input"); iCantD.type = "number"; iCantD.min = "1"; iCantD.placeholder = "N° bloques (ej. 2)";
+var sCausa = ce("select");
+["Contaminación Trichoderma (Moho verde)", "Contaminación bacteriana / fermentación", "Contaminación por insectos / ácaros", "Falla de colonización del micelio", "Daño físico de bolsa / sustrato", "Otra causa"].forEach(function(c) {
+var o = ce("option", null, c); o.value = c; sCausa.appendChild(o);
+});
+var bSaveD = ce("button", "width:100%;padding:11px;border-radius:10px;font-size:0.92rem;", "Registrar Descarte");
+bSaveD.type = "button"; bSaveD.className = "btn red";
+bSaveD.onclick = function() {
+var cant = parseInt(iCantD.value, 10) || 0;
+if (cant <= 0 || cant > bAct) return alert("Cantidad inválida. Bloques activos disponibles: " + bAct);
+b.discardedBlocks = (Number(b.discardedBlocks) || 0) + cant;
+st.discardLogs.unshift({ date: iFecD.value || hoy, batchId: b.id, stage: etapaId, blocksDiscarded: cant, cause: sCausa.value });
+if (typeof saveState === "function") saveState();
+if (typeof render === "function") render();
+abrirModalEtapa(etapaId, b.id);
+};
+cardDisc.appendChild(mkField("Fecha del Descarte", iFecD));
+cardDisc.appendChild(mkField("Cantidad de Bloques Descartados", iCantD));
+cardDisc.appendChild(mkField("Causa", sCausa));
+cardDisc.appendChild(bSaveD);
+formArea.appendChild(cardDisc);
+}
+// 3. SI ES SUSTRATO AGOTADO: FORMULARIO VERTICAL DE DESCARGA A COMPOSTAJE
+if (etapaId === "Finalizado / Sustrato Agotado") {
+var cardSub = ce("div", "background:#fdf6e9;border:1.5px solid #e5c78a;border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:10px;");
+cardSub.appendChild(ce("div", "font-weight:800;color:#7a5214;font-size:0.9rem;", "Descarga de Sustrato Agotado (kg)"));
+var iFecS = ce("input"); iFecS.type = "date"; iFecS.value = hoy;
+var iBlqS = ce("input"); iBlqS.type = "number"; iBlqS.min = "1"; iBlqS.value = bAct;
+var iKgS = ce("input"); iKgS.type = "number"; iKgS.step = "0.5"; iKgS.min = "0.5"; iKgS.placeholder = "Peso real pesado en kg";
+var iObsS = ce("input"); iObsS.placeholder = "Observación / pila de compost";
+var bSaveS = ce("button", "width:100%;padding:11px;border-radius:10px;font-size:0.92rem;", "Ingresar Sustrato Agotado a Inventario");
+bSaveS.type = "button"; bSaveS.className = "btn gold";
+bSaveS.onclick = function() {
+var kgR = parseFloat(iKgS.value) || 0;
+if (kgR <= 0) return alert("Ingresa el peso real en kg recuperado.");
+var blq = parseInt(iBlqS.value, 10) || bAct;
+var prodSub = st.products.find(function(p) {
+var n = (p.name || "").toLowerCase();
+return n.indexOf("sustrato agotado") !== -1 || n.indexOf("compostado") !== -1;
+});
+if (!prodSub) {
+prodSub = { id: "p-sub-agotado", name: "Sustrato Agotado / Compostado (kg)", detal: 1.5, mayor: 1.0, minMayor: 20, stock: 0, minStock: 10 };
+st.products.push(prodSub);
+}
+if (typeof adjStock === "function") adjStock(prodSub.id, kgR, "Sustrato agotado lote " + b.id);
+else prodSub.stock = Number((Number(prodSub.stock || 0) + kgR).toFixed(2));
+b.spentSubstrateKg = Number(((Number(b.spentSubstrateKg) || 0) + kgR).toFixed(2));
+st.spentLogs.unshift({ date: iFecS.value || hoy, batchId: b.id, blocks: blq, kg: kgR, notes: iObsS.value.trim() || "Descarga a compostaje" });
+if (typeof saveState === "function") saveState();
+if (typeof render === "function") render();
+abrirModalEtapa(etapaId, b.id);
+};
+cardSub.appendChild(mkField("Fecha de Descarga", iFecS));
+cardSub.appendChild(mkField("Bloques Descargados", iBlqS));
+cardSub.appendChild(mkField("Peso Recuperado (kg)", iKgS));
+cardSub.appendChild(mkField("Observación / Destino", iObsS));
+cardSub.appendChild(bSaveS);
+formArea.appendChild(cardSub);
+}
+// 4. BOTÓN DE AVANCE A LA SIGUIENTE ETAPA
+if (meta.sig && meta.btnSig) {
+var bAvanzar = ce("button", "width:100%;padding:12px;border-radius:12px;font-size:0.94rem;font-weight:800;margin-top:4px;", meta.btnSig);
+bAvanzar.type = "button";
+bAvanzar.className = "btn";
+bAvanzar.style.background = meta.color;
+bAvanzar.onclick = function() {
+if (!confirm("¿Confirmas avanzar el lote " + b.id + " a la etapa '" + meta.sig + "'?")) return;
+b.stage = meta.sig;
+if (!Array.isArray(b.stageHistory)) b.stageHistory = [];
+b.stageHistory.push({ date: hoy, from: etapaId, to: meta.sig });
+if (typeof saveState === "function") saveState();
+if (typeof render === "function") render();
+abrirModalEtapa(meta.sig, b.id);
+};
+formArea.appendChild(bAvanzar);
+}
+}
+selLote.addEventListener("change", renderContenidoLote);
+renderContenidoLote();
+}
+// Pie de cierre del modal
+var footer = ce("div", "padding:12px 16px;border-top:1px solid var(--border);background:var(--surface-alt);border-radius:0 0 18px 18px;");
+var bCerrarPie = ce("button", "width:100%;padding:10px;border-radius:10px;", "Listo / Cerrar Ventana");
+bCerrarPie.type = "button";
+bCerrarPie.className = "btn outline";
+bCerrarPie.onclick = cerrarModalEtapa;
+footer.appendChild(bCerrarPie);
+card.appendChild(body);
+card.appendChild(footer);
+overlay.appendChild(card);
+document.body.appendChild(overlay);
+}
+// Vincular los 4 botones de etapa de Produccion para que abran la ventana modal movil
+function vincularBotonesModal() {
+var pipeBox = document.getElementById("suPipelineBox");
+if (!pipeBox || pipeBox.dataset.modalHooked === "1") return;
+pipeBox.dataset.modalHooked = "1";
+var botones = pipeBox.querySelectorAll("button");
+var mapaIds = ["Inoculación", "Incubación", "Fructificación / Cosecha", "Finalizado / Sustrato Agotado"];
+var idxBtn = 0;
+botones.forEach(function(btn) {
+var txt = btn.textContent || "";
+if (txt.indexOf("1. Inoculación") === 0 || txt.indexOf("2. Incubación") === 0 || txt.indexOf("3. Fructificación") === 0 || txt.indexOf("4. Sustrato Agotado") === 0) {
+var etapaAsignada = mapaIds[idxBtn] || "Inoculación";
+idxBtn++;
+var origClick = btn.onclick;
+btn.onclick = function(e) {
+if (typeof origClick === "function") origClick.call(btn, e);
+abrirModalEtapa(etapaAsignada, null);
+};
+}
+});
+}
+setInterval(vincularBotonesModal, 260);
 })();rn</script>rn</body>
 </html>
