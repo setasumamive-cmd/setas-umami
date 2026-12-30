@@ -3070,5 +3070,110 @@ var closeHandler = oldBtns.length > 1 ? oldBtns[1].onclick : function() { repBox
 construirFichaEnVivo(repBox, loteEncontrado, closeHandler, panel);
 }
 setInterval(actualizarFichaEnPantalla, 260);
-})();rn</script>rn</body>
+})();rn</script>rn<script>
+(function(){
+  if (window.__suLoteSelectorV1) return;
+  window.__suLoteSelectorV1 = true;
+
+  function ce(tag, css, txt) {
+    var el = document.createElement(tag);
+    if (css) el.style.cssText = css;
+    if (txt !== undefined && txt !== null) el.textContent = String(txt);
+    return el;
+  }
+
+  function mejorarCabeceraLotes() {
+    var appEl = document.getElementById("appContent");
+    if (!appEl) return;
+    var panel = appEl.querySelector(".panel");
+    var h3 = panel ? panel.querySelector("h3") : null;
+    if (!h3) return;
+    var tit = h3.textContent.toLowerCase();
+    if (tit.indexOf("producción") === -1 && tit.indexOf("lote") === -1 && tit.indexOf("editando lote") === -1) return;
+
+    // 1. Ocultar siempre cualquier campo "Etapa" en el formulario superior (incluso tras Cargar Formula)
+    var labels = panel.querySelectorAll(".form-row label");
+    labels.forEach(function(lbl) {
+      var t = lbl.textContent.trim().toLowerCase();
+      if (t.indexOf("etapa") === 0) {
+        lbl.style.display = "none";
+      }
+    });
+
+    // 2. Transformar "Codigo Lote" en selector de lotes (Nuevo vs Existentes para ver/editar)
+    var lblCodigo = null;
+    for (var i = 0; i < labels.length; i++) {
+      if (labels[i].textContent.trim().toLowerCase().indexOf("código lote") === 0) {
+        lblCodigo = labels[i];
+        break;
+      }
+    }
+    if (!lblCodigo || lblCodigo.dataset.loteSelOk === "1") return;
+
+    var inpOrig = lblCodigo.querySelector("input");
+    if (!inpOrig) return;
+
+    lblCodigo.dataset.loteSelOk = "1";
+    var st = (typeof state !== "undefined" && state) ? state : {};
+    var batches = Array.isArray(st.batches) ? st.batches : [];
+    var codigoActual = inpOrig.value.trim();
+    var esEdicion = tit.indexOf("editando lote") !== -1;
+
+    inpOrig.style.display = "none";
+
+    var selLote = ce("select", "min-width:175px;font-weight:700;border:1.5px solid var(--primary);background:#fff;");
+    var optNuevo = ce("option", null, "+ Nuevo (" + (esEdicion ? "Crear nuevo" : codigoActual) + ")");
+    optNuevo.value = "__NEW__";
+    if (!esEdicion) optNuevo.selected = true;
+    selLote.appendChild(optNuevo);
+
+    batches.forEach(function(b, idx) {
+      var o = ce("option", null, b.id + " (" + (b.stage || "Inoculación") + ")");
+      o.value = String(idx);
+      if (esEdicion && b.id === codigoActual) o.selected = true;
+      selLote.appendChild(o);
+    });
+
+    selLote.addEventListener("change", function() {
+      var tablaOculta = panel.querySelector("table");
+      if (selLote.value === "__NEW__") {
+        // Buscar boton Limpiar / Cancelar si existe, o redibujar
+        var btns = panel.querySelectorAll("button");
+        for (var j = 0; j < btns.length; j++) {
+          if (btns[j].textContent.indexOf("Cancelar") !== -1 || btns[j].textContent.indexOf("Limpiar") !== -1) {
+            btns[j].click();
+            return;
+          }
+        }
+        panel.dataset.bioV6 = "";
+        if (typeof render === "function") render();
+        return;
+      }
+
+      var idxElegido = parseInt(selLote.value, 10);
+      if (tablaOculta) {
+        var filas = tablaOculta.querySelectorAll("tbody tr");
+        if (filas[idxElegido]) {
+          var btnsFila = filas[idxElegido].querySelectorAll("button");
+          // Activar Ver Formula y Editar del lote elegido para visualizar y editar sus valores
+          if (btnsFila[1]) btnsFila[1].click();
+          setTimeout(function() {
+            var pActual = document.querySelector("#appContent .panel");
+            var tActual = pActual ? pActual.querySelector("table") : null;
+            if (tActual && tActual.querySelectorAll("tbody tr")[idxElegido]) {
+              var bEd = tActual.querySelectorAll("tbody tr")[idxElegido].querySelectorAll("button")[2];
+              if (bEd) bEd.click();
+            }
+          }, 40);
+        }
+      }
+    });
+
+    lblCodigo.appendChild(selLote);
+  }
+
+  setInterval(mejorarCabeceraLotes, 240);
+})();
+</script>
+</body>
 </html>
