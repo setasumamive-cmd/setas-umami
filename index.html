@@ -1653,28 +1653,51 @@ setInterval(() => pullFromCloud(false), 3000);
   setInterval(activarKardex, 350);
 })();
 </script>
-rnrnrnrnrn<script>
+rnrnrnrnrnrnrnrn
+rnrnrnrn
+
+<script>
 (function(){
-  if (window.__suProdBioV6) return;
-  window.__suProdBioV6 = true;
-  var editLoteIdx = null;
-  var verFormulaIdx = null;
+  if (window.__suProdMasterV10) return;
+  window.__suProdMasterV10 = true;
+
+  var VISTA_ACTUAL = "Inoculación";
+  var LOTE_EDIT_IDX = null;
+  var LOTE_FICHA_IDX = null;
+  var PRESET_CARGADO = null;
+  var DRAFT_KEY = "__INIT__";
+  var draftC = [];
+  var draftN = [];
+
   var CEPAS_BASE = ["Pleurotus ostreatus (Orellana Blanca)", "Pleurotus djamor (Orellana Rosada)", "Lentinula edodes (Shiitake)"];
   var MAT_CARBONO = ["Bagazo de caña", "Aserrín", "Viruta", "Cartón", "Amaranthus", "Cascarilla de arroz", "Otro material de Carbono..."];
   var MAT_NITROGENO = ["Maíz picado", "Mezcla de granos", "Afrecho de trigo", "Borra de café", "Harina de soya", "Otro material de Nitrógeno..."];
   var MAT_MINERAL = ["Cáscara de huevo molida", "Yeso agrícola (Sulfato de calcio)", "Roca fosfórica", "Otro mineral..."];
   var MAT_CAL = ["Cal agrícola (Dolomita)", "Cal hidratada", "Carbonato de calcio", "Otra cal..."];
 
-  var draftC = [];
-  var draftN = [];
-  var draftLoadedId = "__INIT__";
-  var loadedPreset = null;
+  var ETAPAS_INFO = {
+    "Inoculación": { titulo: "1. Inoculación", color: "#1565c0", bg: "#e3f2fd", sig: "Incubación", btnSig: "Terminar Inoculación → Pasar a Incubación", desc: "Lotes recién formulados e inoculados. Toca un lote para revisar su ficha o avanzarlo a Incubación." },
+    "Incubación": { titulo: "2. Incubación", color: "#b26a00", bg: "#fff8e1", sig: "Fructificación / Cosecha", btnSig: "Colonización Completa → Pasar a Fructificación", desc: "Colonización en sala oscura. Registra descartes por contaminación o avanza los lotes colonizados a Fructificación." },
+    "Fructificación / Cosecha": { titulo: "3. Fructificación / Cosecha", color: "#2e7d32", bg: "#e8f5e9", sig: "Finalizado / Sustrato Agotado", btnSig: "Cerrar Cosecha → Pasar a Sustrato Agotado", desc: "Producción activa por oleadas (Flush). Registra cosechas diarias hacia Inventario y descartes." },
+    "Finalizado / Sustrato Agotado": { titulo: "4. Sustrato Agotado", color: "#4e342e", bg: "#efebe9", sig: null, btnSig: null, desc: "Ciclo concluido. Registra los kilogramos reales de sustrato agotado descargados para Compostaje." }
+  };
 
   function ce(tag, css, txt) {
     var el = document.createElement(tag);
     if (css) el.style.cssText = css;
     if (txt !== undefined && txt !== null) el.textContent = String(txt);
     return el;
+  }
+  function mkL(t, elN) { var l = ce("label", null, t); l.appendChild(elN); return l; }
+  function nIn(v, w, stp) { var i = ce("input", "width:" + (w || 76) + "px;"); i.type = "number"; i.step = stp || "0.1"; i.min = "0"; i.value = v; return i; }
+
+  function normEtapa(stStr) {
+    if (!stStr) return "Inoculación";
+    var s = stStr.toLowerCase();
+    if (s.indexOf("incub") !== -1) return "Incubación";
+    if (s.indexOf("fruct") !== -1 || s.indexOf("cosech") !== -1) return "Fructificación / Cosecha";
+    if (s.indexOf("final") !== -1 || s.indexOf("compost") !== -1 || s.indexOf("agotad") !== -1) return "Finalizado / Sustrato Agotado";
+    return "Inoculación";
   }
 
   function genCode(batches) {
@@ -1688,449 +1711,16 @@ rnrnrnrnrn<script>
     return pref + String(max + 1).padStart(3, "0");
   }
 
-  function renderProdV6() {
-    var appEl = document.getElementById("appContent");
-    if (!appEl) return;
-    var panel = appEl.querySelector(".panel");
-    var h3 = panel ? panel.querySelector("h3") : null;
-    if (!h3) return;
-    var tit = h3.textContent.toLowerCase();
-    if (tit.indexOf("producción") === -1 && tit.indexOf("lote") === -1) return;
-    if (panel.dataset.bioV6 === "1") return;
-
-    var st = (typeof state !== "undefined" && state) ? state : {};
-    if (!Array.isArray(st.batches)) st.batches = [];
-    if (!Array.isArray(st.strains)) st.strains = CEPAS_BASE.slice();
-    if (!Array.isArray(st.savedFormulas)) st.savedFormulas = [];
-    var prods = Array.isArray(st.products) ? st.products : [];
-
-    panel.innerHTML = "";
-    panel.dataset.bioV6 = "1";
-
-    var ed = (editLoteIdx !== null && st.batches[editLoteIdx]) ? st.batches[editLoteIdx] : null;
-    var curKey = loadedPreset ? ("PRESET_" + loadedPreset.id) : (ed ? ed.id : "__NEW__");
-    if (draftLoadedId !== curKey) {
-      draftLoadedId = curKey;
-      if (loadedPreset) {
-        draftC = JSON.parse(JSON.stringify(loadedPreset.itemsC || []));
-        draftN = JSON.parse(JSON.stringify(loadedPreset.itemsN || []));
-      } else if (ed && ed.formulation && Array.isArray(ed.formulation.itemsC)) {
-        draftC = JSON.parse(JSON.stringify(ed.formulation.itemsC));
-        draftN = JSON.parse(JSON.stringify(ed.formulation.itemsN || []));
-      } else {
-        draftC = [];
-        draftN = [];
-      }
-    }
-
-    var fm = loadedPreset ? loadedPreset : ((ed && ed.formulation) ? ed.formulation : {
-      humedadPct: "", minMat: "Cáscara de huevo molida", kgMin: "",
-      calMat: "Cal agrícola (Dolomita)", kgCal: "", phFinal: ""
-    });
-
-    panel.appendChild(ce("h3", null, ed ? ("Editando Lote: " + ed.id) : "Producción, Lotes y Formulación Biotecnológica"));
-
-    function mkL(t, elN) { var l = ce("label", null, t); l.appendChild(elN); return l; }
-    function nIn(v, w, stp) { var i = ce("input", "width:" + (w || 76) + "px;"); i.type = "number"; i.step = stp || "0.1"; i.min = "0"; i.value = v; return i; }
-
-    // Banco de Formulas Guardadas
-    var barPreset = ce("div", "background:var(--surface-alt);border:1px solid var(--border);border-radius:8px;padding:8px 12px;margin-bottom:12px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;");
-    barPreset.appendChild(ce("strong", "font-size:0.83rem;color:var(--primary);", "Banco de Fórmulas:"));
-    var selPreset = ce("select", "min-width:220px;");
-    if (st.savedFormulas.length === 0) {
-      var oEmpty = ce("option", null, "— Aún no hay fórmulas guardadas —"); oEmpty.value = ""; selPreset.appendChild(oEmpty);
-    } else {
-      st.savedFormulas.forEach(function(pf, i) {
-        var o = ce("option", null, pf.name + " [" + pf.strain + "]");
-        o.value = String(i);
-        if (loadedPreset && loadedPreset.id === pf.id) o.selected = true;
-        selPreset.appendChild(o);
-      });
-    }
-    var bLoadP = ce("button", null, "Cargar Fórmula"); bLoadP.type = "button"; bLoadP.className = "btn gold sm";
-    bLoadP.onclick = function() {
-      if (st.savedFormulas.length === 0 || selPreset.value === "") return alert("No hay fórmulas guardadas.");
-      var idxP = parseInt(selPreset.value, 10);
-      if (st.savedFormulas[idxP]) { loadedPreset = JSON.parse(JSON.stringify(st.savedFormulas[idxP])); editLoteIdx = null; panel.dataset.bioV6 = ""; renderProdV6(); }
-    };
-    var bDelP = ce("button", null, "Borrar Fórmula"); bDelP.type = "button"; bDelP.className = "btn red sm";
-    bDelP.onclick = function() {
-      if (st.savedFormulas.length === 0 || selPreset.value === "") return;
-      var idxP = parseInt(selPreset.value, 10);
-      var target = st.savedFormulas[idxP];
-      if (target && confirm("¿Eliminar la fórmula '" + target.name + "'?")) {
-        st.savedFormulas.splice(idxP, 1); loadedPreset = null;
-        if (typeof saveState === "function") saveState();
-        panel.dataset.bioV6 = ""; renderProdV6();
-      }
-    };
-    barPreset.appendChild(selPreset); barPreset.appendChild(bLoadP); barPreset.appendChild(bDelP);
-    panel.appendChild(barPreset);
-
-    // Fila Maestra: Variables de Control (Humedad determina Base Seca)
-    var rTop = ce("div"); rTop.className = "form-row";
-    var iCode = ce("input", "width:138px;font-weight:700;"); iCode.value = ed ? ed.id : genCode(st.batches);
-    var sCepa = ce("select");
-    function fillStrains(sel) {
-      sCepa.innerHTML = "";
-      st.strains.forEach(function(c) { var o = ce("option", null, c); o.value = c; sCepa.appendChild(o); });
-      var oN = ce("option", null, "+ Nueva cepa..."); oN.value = "__NEW__"; sCepa.appendChild(oN);
-      if (sel && st.strains.indexOf(sel) !== -1) sCepa.value = sel;
-    }
-    fillStrains(loadedPreset ? loadedPreset.strain : (ed ? ed.strain : st.strains[0]));
-    sCepa.addEventListener("change", function() {
-      if (sCepa.value === "__NEW__") {
-        var nw = prompt("Nombre científico y común de la cepa:");
-        if (nw && nw.trim()) { if (st.strains.indexOf(nw.trim()) === -1) st.strains.push(nw.trim()); fillStrains(nw.trim()); if (typeof saveState === "function") saveState(); }
-        else fillStrains(st.strains[0]);
-      }
-    });
-
-    var iBloques = nIn(loadedPreset ? (loadedPreset.blocks || "") : (ed ? (ed.blocks || "") : ""), 68, "1");
-    var iPesoB = nIn(loadedPreset ? (loadedPreset.blockWeight || "") : (ed ? (ed.blockWeight || "") : ""), 74, "0.1");
-    var iSustHum = nIn(0, 88, "0.1"); iSustHum.readOnly = true; iSustHum.style.background = "var(--surface-alt)"; iSustHum.style.fontWeight = "700";
-
-    var iHum = nIn(fm.humedadPct !== undefined ? fm.humedadPct : "", 72, "0.5");
-    iHum.style.borderColor = "var(--primary)"; iHum.style.fontWeight = "700";
-
-    var iPctBS = nIn(35, 76, "0.1"); iPctBS.readOnly = true; iPctBS.style.background = "var(--surface-alt)"; iPctBS.style.fontWeight = "700";
-    var iMaxBSKg = nIn(35, 88, "0.1"); iMaxBSKg.readOnly = true; iMaxBSKg.style.background = "var(--gold-soft)"; iMaxBSKg.style.fontWeight = "700";
-
-    var sEtapa = ce("select");
-    ["Inoculación", "Incubación", "Fructificación / Cosecha", "Finalizado / Compostaje"].forEach(function(et) {
-      var o = ce("option", null, et); o.value = et; if (ed && ed.stage === et) o.selected = true; sEtapa.appendChild(o);
-    });
-
-    rTop.appendChild(mkL("Código Lote", iCode));
-    rTop.appendChild(mkL("Cepa / Especie", sCepa));
-    rTop.appendChild(mkL("N° Bloques", iBloques));
-    rTop.appendChild(mkL("Peso Bloque (kg)", iPesoB));
-    rTop.appendChild(mkL("Sustrato Húmedo", iSustHum));
-    rTop.appendChild(mkL("% Humedad (Maestra)", iHum));
-    rTop.appendChild(mkL("% Base Seca (Auto)", iPctBS));
-    rTop.appendChild(mkL("Límite Base Seca (kg)", iMaxBSKg));
-    rTop.appendChild(mkL("Etapa", sEtapa));
-    panel.appendChild(rTop);
-
-    // Barra de Cupo de Base Seca Disponible (Carbono + Nitrogeno)
-    var barCupo = ce("div", "padding:9px 14px;border-radius:8px;font-size:0.84rem;font-weight:700;margin-bottom:12px;border:1.5px solid;");
-    panel.appendChild(barCupo);
-
-    function getLimites() {
-      var nb = Number(iBloques.value) || 0;
-var pb = Number(iPesoB.value) || 0;
-var sustHum = Number((nb * pb).toFixed(2));
-var hum = iHum.value === "" ? 0 : Math.min(95, Math.max(0, Number(iHum.value) || 0));
-var pctBS = Number((100 - hum).toFixed(2));
-var maxBSKg = Number((sustHum * (pctBS / 100)).toFixed(2));
-var aguaL = Number((sustHum - maxBSKg).toFixed(2));
-var sumC = 0; draftC.forEach(function(x) { sumC += Number(x.kg) || 0; }); sumC = Number(sumC.toFixed(2));
-var sumN = 0; draftN.forEach(function(x) { sumN += Number(x.kg) || 0; }); sumN = Number(sumN.toFixed(2));
-var usadoBS = Number((sumC + sumN).toFixed(2));
-var restanteBS = Number((maxBSKg - usadoBS).toFixed(2));
-return { sustHum: sustHum, hum: hum, pctBS: pctBS, maxBSKg: maxBSKg, aguaL: aguaL, sumC: sumC, sumN: sumN, usadoBS: usadoBS, restanteBS: restanteBS };
-}
-// 3 Columnas diferenciadas por color
-var grid3 = ce("div", "display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px;margin-bottom:12px;");
-function makeColCard(title, bg, bdr, titleColor) {
-var c = ce("div", "background:" + bg + ";border:1.5px solid " + bdr + ";border-radius:8px;padding:12px;");
-c.appendChild(ce("div", "font-weight:700;color:" + titleColor + ";border-bottom:1px solid " + bdr + ";padding-bottom:5px;margin-bottom:8px;font-size:0.9rem;", title));
-return c;
-}
-// Columna 1: Carbono (kg -> % BS limitado por Base Seca)
-var colC = makeColCard("1. Fuentes de Carbono (kg)", "#fdf6e9", "#e5c78a", "#7a5214");
-var selMatC = ce("select", "max-width:155px;");
-MAT_CARBONO.forEach(function(m) { var o = ce("option", null, m); o.value = m; selMatC.appendChild(o); });
-var inpKgC = nIn("", 68, "0.1");
-var btnAddC = ce("button", null, "+ Agregar"); btnAddC.type = "button"; btnAddC.className = "btn gold sm";
-btnAddC.onclick = function() {
-var lim = getLimites();
-var k = parseFloat(inpKgC.value) || 0;
-if (k <= 0) return alert("Ingresa una cantidad válida en kg.");
-if (k > lim.restanteBS + 0.001) {
-return alert("Excedes el límite de Base Seca (" + lim.maxBSKg + " kg determinados por el " + lim.hum + "% de humedad).\nDisponible para agregar: " + Math.max(0, lim.restanteBS) + " kg.");
-}
-var m = selMatC.value;
-if (m.indexOf("Otro") === 0) { var custom = prompt("Nombre del material de Carbono:"); if (!custom || !custom.trim()) return; m = custom.trim(); }
-draftC.push({ mat: m, kg: k }); inpKgC.value = ""; recalcAll();
-};
-var rowAddC = ce("div"); rowAddC.className = "form-row";
-rowAddC.appendChild(mkL("Material", selMatC)); rowAddC.appendChild(mkL("Cant. (kg)", inpKgC)); rowAddC.appendChild(btnAddC);
-colC.appendChild(rowAddC);
-var listCBox = ce("div"); colC.appendChild(listCBox);
-// Columna 2: Nitrogeno (kg -> % BS limitado por Base Seca)
-var colN = makeColCard("2. Fuentes de Nitrógeno (kg)", "#eef6ef", "#b7d9ba", "#1f5c24");
-var selMatN = ce("select", "max-width:155px;");
-MAT_NITROGENO.forEach(function(m) { var o = ce("option", null, m); o.value = m; selMatN.appendChild(o); });
-var inpKgN = nIn("", 68, "0.1");
-var btnAddN = ce("button", null, "+ Agregar"); btnAddN.type = "button"; btnAddN.className = "btn green sm";
-btnAddN.onclick = function() {
-var lim = getLimites();
-var k = parseFloat(inpKgN.value) || 0;
-if (k <= 0) return alert("Ingresa una cantidad válida en kg.");
-if (k > lim.restanteBS + 0.001) {
-return alert("Excedes el límite de Base Seca (" + lim.maxBSKg + " kg determinados por el " + lim.hum + "% de humedad).\nDisponible para agregar: " + Math.max(0, lim.restanteBS) + " kg.");
-}
-var m = selMatN.value;
-if (m.indexOf("Otro") === 0) { var custom = prompt("Nombre del material de Nitrógeno:"); if (!custom || !custom.trim()) return; m = custom.trim(); }
-draftN.push({ mat: m, kg: k }); inpKgN.value = ""; recalcAll();
-};
-var rowAddN = ce("div"); rowAddN.className = "form-row";
-rowAddN.appendChild(mkL("Material", selMatN)); rowAddN.appendChild(mkL("Cant. (kg)", inpKgN)); rowAddN.appendChild(btnAddN);
-colN.appendChild(rowAddN);
-var listNBox = ce("div"); colN.appendChild(listNBox);
-// Columna 3: Minerales, Cal (kg + % SH al lado), Agua y pH
-var colM = makeColCard("3. Minerales, Cal (% S. Húmedo), Agua y pH", "#eef4f8", "#b9d2e3", "#1d4e6e");
-var selMin = ce("select", "max-width:155px;");
-MAT_MINERAL.forEach(function(m) { var o = ce("option", null, m); o.value = m; if (fm.minMat === m) o.selected = true; selMin.appendChild(o); });
-if (fm.minMat && MAT_MINERAL.indexOf(fm.minMat) === -1) { var oc1 = ce("option", null, fm.minMat); oc1.value = fm.minMat; oc1.selected = true; selMin.appendChild(oc1); }
-selMin.addEventListener("change", function() {
-if (selMin.value.indexOf("Otro") === 0) { var nw = prompt("Nombre del mineral:"); if (nw && nw.trim()) { var o = ce("option", null, nw.trim()); o.value = nw.trim(); o.selected = true; selMin.appendChild(o); } }
-recalcAll();
-});
-var iKgMin = nIn(fm.kgMin !== undefined ? fm.kgMin : "", 64, "0.1");
-var badgePctMin = ce("span", "font-weight:700;color:#1d4e6e;font-size:0.82rem;padding:6px 4px;", "= 1.00% SH");
-var selCal = ce("select", "max-width:155px;");
-MAT_CAL.forEach(function(m) { var o = ce("option", null, m); o.value = m; if (fm.calMat === m) o.selected = true; selCal.appendChild(o); });
-if (fm.calMat && MAT_CAL.indexOf(fm.calMat) === -1) { var oc2 = ce("option", null, fm.calMat); oc2.value = fm.calMat; oc2.selected = true; selCal.appendChild(oc2); }
-selCal.addEventListener("change", function() {
-if (selCal.value.indexOf("Otra") === 0) { var nw = prompt("Tipo de cal:"); if (nw && nw.trim()) { var o = ce("option", null, nw.trim()); o.value = nw.trim(); o.selected = true; selCal.appendChild(o); } }
-recalcAll();
-});
-var iKgCal = nIn(fm.kgCal !== undefined ? fm.kgCal : "", 64, "0.1");
-var badgePctCal = ce("span", "font-weight:700;color:#1d4e6e;font-size:0.82rem;padding:6px 4px;", "= 1.50% SH");
-var iPh = nIn(fm.phFinal, 68, "0.1");
-var rM1 = ce("div"); rM1.className = "form-row"; rM1.appendChild(mkL("Mineral", selMin)); rM1.appendChild(mkL("Cant. (kg)", iKgMin)); rM1.appendChild(badgePctMin);
-var rM2 = ce("div"); rM2.className = "form-row"; rM2.appendChild(mkL("Tipo de Cal", selCal)); rM2.appendChild(mkL("Cant. (kg)", iKgCal)); rM2.appendChild(badgePctCal);
-var rM3 = ce("div"); rM3.className = "form-row"; rM3.appendChild(mkL("pH Formulado", iPh));
-var resMBox = ce("div", "font-size:0.84rem;font-weight:700;color:#1d4e6e;margin-top:6px;line-height:1.5;");
-colM.appendChild(rM1); colM.appendChild(rM2); colM.appendChild(rM3); colM.appendChild(resMBox);
-grid3.appendChild(colC); grid3.appendChild(colN); grid3.appendChild(colM);
-panel.appendChild(grid3);
-var bannerBal = ce("div", "background:var(--primary);color:#f6d99e;padding:10px 14px;border-radius:8px;font-size:0.85rem;font-weight:600;margin-bottom:10px;");
-panel.appendChild(bannerBal);
-function recalcAll() {
-var lim = getLimites();
-iSustHum.value = lim.sustHum;
-iPctBS.value = lim.pctBS;
-iMaxBSKg.value = lim.maxBSKg;
-var pctC = lim.maxBSKg > 0 ? Number(((lim.sumC / lim.maxBSKg) * 100).toFixed(1)) : 0;
-var pctN = lim.maxBSKg > 0 ? Number(((lim.sumN / lim.maxBSKg) * 100).toFixed(1)) : 0;
-if (Math.abs(lim.restanteBS) <= 0.01) {
-barCupo.style.background = "#e8f5e9"; barCupo.style.borderColor = "var(--green)"; barCupo.style.color = "var(--green)";
-barCupo.textContent = "✓ BALANCE DE BASE SECA EXACTO: " + lim.usadoBS + " kg / " + lim.maxBSKg + " kg (" + lim.pctBS + "% del sustrato) • Agua: " + lim.aguaL + " L (" + lim.hum + "%)";
-} else if (lim.restanteBS > 0) {
-barCupo.style.background = "#fff8e1"; barCupo.style.borderColor = "var(--gold)"; barCupo.style.color = "var(--amber)";
-barCupo.textContent = "CUPO DE BASE SECA (" + lim.pctBS + "%): Usado " + lim.usadoBS + " kg de " + lim.maxBSKg + " kg máx. — Faltan por asignar: " + lim.restanteBS + " kg entre C y N";
-} else {
-barCupo.style.background = "#ffebee"; barCupo.style.borderColor = "var(--red)"; barCupo.style.color = "var(--red)";
-barCupo.textContent = "⚠ EXCESO DE BASE SECA: Has asignado " + lim.usadoBS + " kg y el límite por " + lim.hum + "% de humedad es " + lim.maxBSKg + " kg (Reduce " + Math.abs(lim.restanteBS) + " kg)";
-}
-listCBox.innerHTML = "";
-draftC.forEach(function(item, i) {
-var pItem = lim.maxBSKg > 0 ? ((Number(item.kg) / lim.maxBSKg) * 100).toFixed(1) : "0.0";
-var row = ce("div", "display:flex;justify-content:space-between;align-items:center;padding:4px 0;border-bottom:1px dashed #e5c78a;font-size:0.82rem;");
-row.appendChild(ce("span", null, item.mat + ": " + item.kg + " kg (" + pItem + "% BS)"));
-var bX = ce("button", null, "X"); bX.type = "button"; bX.className = "btn outline sm";
-bX.onclick = function() { draftC.splice(i, 1); recalcAll(); };
-row.appendChild(bX); listCBox.appendChild(row);
-});
-listCBox.appendChild(ce("div", "margin-top:6px;font-weight:700;font-size:0.83rem;color:#7a5214;", "Total Carbono: " + lim.sumC + " kg (" + pctC + "% de Base Seca)"));
-listNBox.innerHTML = "";
-draftN.forEach(function(item, i) {
-var pItem = lim.maxBSKg > 0 ? ((Number(item.kg) / lim.maxBSKg) * 100).toFixed(1) : "0.0";
-var row = ce("div", "display:flex;justify-content:space-between;align-items:center;padding:4px 0;border-bottom:1px dashed #b7d9ba;font-size:0.82rem;");
-row.appendChild(ce("span", null, item.mat + ": " + item.kg + " kg (" + pItem + "% BS)"));
-var bX = ce("button", null, "X"); bX.type = "button"; bX.className = "btn outline sm";
-bX.onclick = function() { draftN.splice(i, 1); recalcAll(); };
-row.appendChild(bX); listNBox.appendChild(row);
-});
-listNBox.appendChild(ce("div", "margin-top:6px;font-weight:700;font-size:0.83rem;color:#1f5c24;", "Total Nitrógeno: " + lim.sumN + " kg (" + pctN + "% de Base Seca)"));
-var kgMin = Number(iKgMin.value) || 0;
-var kgCal = Number(iKgCal.value) || 0;
-var pctMinSH = lim.sustHum > 0 ? Number(((kgMin / lim.sustHum) * 100).toFixed(2)) : 0;
-var pctCalSH = lim.sustHum > 0 ? Number(((kgCal / lim.sustHum) * 100).toFixed(2)) : 0;
-badgePctMin.textContent = "= " + pctMinSH + "% SH";
-badgePctCal.textContent = "= " + pctCalSH + "% SH";
-resMBox.innerHTML = "";
-resMBox.appendChild(ce("div", null, "• Agua Requerida (" + lim.hum + "% Humedad): " + lim.aguaL + " Litros"));
-bannerBal.textContent = "RESUMEN: Sustrato Húmedo = " + lim.sustHum + " kg | Humedad = " + lim.hum + "% (" + lim.aguaL + " L) | Base Seca = " + lim.pctBS + "% (" + lim.usadoBS + "/" + lim.maxBSKg + " kg • C: " + pctC + "% • N: " + pctN + "%) | Min: " + pctMinSH + "% SH | Cal: " + pctCalSH + "% SH | pH: " + (Number(iPh.value)||0);
-return { sustHum: lim.sustHum, baseSeca: lim.usadoBS, maxBSKg: lim.maxBSKg, pctBS: lim.pctBS, sumC: lim.sumC, sumN: lim.sumN, pctC: pctC, pctN: pctN, kgMin: kgMin, kgCal: kgCal, pctMinSH: pctMinSH, pctCalSH: pctCalSH, aguaL: lim.aguaL, restanteBS: lim.restanteBS };
-}
-[iBloques, iPesoB, iHum, iKgMin, iKgCal, iPh].forEach(function(elI) { elI.addEventListener("input", recalcAll); });
-recalcAll();
-// Botones de Accion
-var rowAct = ce("div"); rowAct.className = "form-row";
-var bSave = ce("button", null, ed ? "Guardar Cambios del Lote" : "Registrar Lote y Ficha"); bSave.type = "button"; bSave.className = "btn green";
-bSave.onclick = function() {
-var c = recalcAll();
-if (c.restanteBS < -0.01) {
-return alert("No puedes registrar el lote porque la suma de Carbono y Nitrógeno (" + c.baseSeca + " kg) excede el límite de Base Seca (" + c.maxBSKg + " kg) permitido por el porcentaje de humedad.");
-}
-var loteObj = {
-id: iCode.value.trim() || genCode(st.batches),
-strain: sCepa.value,
-blocks: Number(iBloques.value) || 0,
-blockWeight: Number(iPesoB.value) || 0,
-substrateKg: c.sustHum,
-inoculatedAt: ed ? ed.inoculatedAt : new Date().toISOString().slice(0, 10),
-stage: sEtapa.value,
-harvestedKg: ed ? (Number(ed.harvestedKg) || 0) : 0,
-formulation: {
-itemsC: JSON.parse(JSON.stringify(draftC)),
-itemsN: JSON.parse(JSON.stringify(draftN)),
-minMat: selMin.value, kgMin: c.kgMin, pctMinSH: c.pctMinSH,
-calMat: selCal.value, kgCal: c.kgCal, pctCalSH: c.pctCalSH,
-humedadPct: Number(iHum.value)||65, pctBS: c.pctBS, phFinal: Number(iPh.value)||6.8,
-calc: c
-}
-};
-if (ed) { st.batches[editLoteIdx] = loteObj; editLoteIdx = null; }
-else { st.batches.unshift(loteObj); verFormulaIdx = 0; }
-loadedPreset = null; draftLoadedId = "RESET";
-if (typeof saveState === "function") saveState();
-if (typeof render === "function") render();
-};
-rowAct.appendChild(bSave);
-var bSavePreset = ce("button", null, "Guardar Formulación en Banco"); bSavePreset.type = "button"; bSavePreset.className = "btn gold";
-bSavePreset.onclick = function() {
-var c = recalcAll();
-if (c.restanteBS < -0.01) return alert("Ajusta los kg de C y N dentro del límite de Base Seca antes de guardar la fórmula.");
-var nom = prompt("Nombre para guardar esta formulación:", "Fórmula " + sCepa.value.split(" (")[0] + " (" + (Number(iHum.value)||65) + "% Hum)");
-if (!nom || !nom.trim()) return;
-var presetObj = {
-id: "frm-" + Date.now(), name: nom.trim(), strain: sCepa.value,
-blocks: Number(iBloques.value) || 40, blockWeight: Number(iPesoB.value) || 2.5,
-itemsC: JSON.parse(JSON.stringify(draftC)), itemsN: JSON.parse(JSON.stringify(draftN)),
-minMat: selMin.value, kgMin: c.kgMin, calMat: selCal.value, kgCal: c.kgCal,
-humedadPct: Number(iHum.value) || 65, phFinal: Number(iPh.value) || 6.8
-};
-st.savedFormulas.unshift(presetObj); loadedPreset = presetObj;
-if (typeof saveState === "function") saveState();
-alert("¡Formulación guardada en el Banco de Fórmulas!");
-panel.dataset.bioV6 = ""; renderProdV6();
-};
-rowAct.appendChild(bSavePreset);
-if (ed || loadedPreset) {
-var bCan = ce("button", null, "Limpiar / Cancelar"); bCan.type = "button"; bCan.className = "btn outline";
-bCan.onclick = function() { editLoteIdx = null; loadedPreset = null; draftLoadedId = "RESET"; if (typeof render === "function") render(); };
-rowAct.appendChild(bCan);
-}
-panel.appendChild(rowAct);
-// Reporte Imprimible
-if (verFormulaIdx !== null && st.batches[verFormulaIdx]) {
-var bR = st.batches[verFormulaIdx], fR = bR.formulation || {}, cR = fR.calc || {};
-var bs = Number(cR.maxBSKg) || Number(cR.baseSeca) || 1;
-var txtC = (Array.isArray(fR.itemsC) ? fR.itemsC : []).map(function(x) { return x.mat + ": " + x.kg + " kg (" + ((x.kg / bs) * 100).toFixed(1) + "% BS)"; }).join(" • ");
-var txtN = (Array.isArray(fR.itemsN) ? fR.itemsN : []).map(function(x) { return x.mat + ": " + x.kg + " kg (" + ((x.kg / bs) * 100).toFixed(1) + "% BS)"; }).join(" • ");
-var rep = ce("div", "margin-bottom:14px;"); rep.className = "receipt-box";
-rep.appendChild(ce("div", "font-weight:700;font-size:1rem;color:var(--primary);border-bottom:2px solid var(--gold);padding-bottom:6px;margin-bottom:8px;", "FICHA TÉCNICA DE FORMULACIÓN — LOTE " + bR.id + " (" + bR.inoculatedAt + ")"));
-rep.appendChild(ce("p", "margin:4px 0;", "Cepa: " + bR.strain + " | Etapa: " + (bR.stage || "Inoculación") + " | Escala: " + bR.blocks + " bloques × " + (bR.blockWeight||0) + " kg = " + bR.substrateKg + " kg Sustrato Húmedo"));
-rep.appendChild(ce("p", "margin:4px 0;", "Humedad Maestra: " + (fR.humedadPct||65) + "% (" + (cR.aguaL||0) + " L agua) | Base Seca (" + (fR.pctBS||35) + "%): " + (cR.baseSeca||0) + " kg | pH Formulado: " + (fR.phFinal||"N/A")));
-rep.appendChild(ce("p", "margin:4px 0;", "Carbono (" + (cR.pctC||0) + "% BS = " + (cR.sumC||0) + " kg): " + (txtC || "-")));
-rep.appendChild(ce("p", "margin:4px 0;", "Nitrógeno (" + (cR.pctN||0) + "% BS = " + (cR.sumN||0) + " kg): " + (txtN || "-")));
-rep.appendChild(ce("p", "margin:4px 0;", "Minerales y Cal (% S. Húmedo): " + (fR.minMat||"Mineral") + ": " + (cR.kgMin||0) + " kg (" + (cR.pctMinSH||0) + "% SH) • " + (fR.calMat||"Cal") + ": " + (cR.kgCal||0) + " kg (" + (cR.pctCalSH||0) + "% SH)"));
-var bP = ce("button", "margin-top:8px;", "Imprimir Ficha"); bP.type = "button"; bP.className = "btn gold sm no-print"; bP.onclick = function() { window.print(); };
-var bCl = ce("button", "margin-top:8px;", "Cerrar"); bCl.type = "button"; bCl.className = "btn outline sm no-print"; bCl.onclick = function() { verFormulaIdx = null; if (typeof render === "function") render(); };
-rep.appendChild(bP); rep.appendChild(bCl);
-panel.appendChild(rep);
-}
-// Tabla de Lotes
-var tbl = ce("table");
-var thead = ce("thead"), trH = ce("tr");
-["Lote", "Cepa", "Etapa", "Bloques × Peso", "Sustrato Húmedo", "Hum / BS", "Balance C / N", "pH", "Cosechado", "EB%", "Cosechar (+kg)", "Acciones"].forEach(function(col) {
-trH.appendChild(ce("th", null, col));
-});
-thead.appendChild(trH); tbl.appendChild(thead);
-var tb = ce("tbody");
-st.batches.forEach(function(b, idx) {
-var tr = ce("tr");
-var eb = b.substrateKg > 0 ? ((Number(b.harvestedKg||0) / Number(b.substrateKg)) * 100).toFixed(1) + "%" : "0%";
-var fB = b.formulation || {}, cB = fB.calc || {};
-var balCN = (cB.pctC !== undefined) ? (cB.pctC + "% / " + cB.pctN + "%") : "-";
-var humBS = (fB.humedadPct || "-") + "% / " + (fB.pctBS || (100 - (fB.humedadPct || 65))) + "%";
-tr.appendChild(ce("td", "font-weight:700;", b.id));
-tr.appendChild(ce("td", null, b.strain));
-tr.appendChild(ce("td", null, b.stage || "Inoculación"));
-tr.appendChild(ce("td", null, (b.blocks||0) + " × " + (b.blockWeight||0) + " kg"));
-tr.appendChild(ce("td", "font-weight:700;", b.substrateKg + " kg"));
-tr.appendChild(ce("td", null, humBS));
-tr.appendChild(ce("td", null, balCN));
-tr.appendChild(ce("td", null, fB.phFinal || "-"));
-tr.appendChild(ce("td", null, (b.harvestedKg||0) + " kg"));
-tr.appendChild(ce("td", null, eb));
-var tdCos = ce("td");
-var iKg = ce("input", "width:50px;"); iKg.type = "number"; iKg.step = "0.5"; iKg.placeholder = "kg";
-var sPr = ce("select", "max-width:115px;");
-prods.forEach(function(p) { var o = ce("option", null, p.name); o.value = p.id; sPr.appendChild(o); });
-var bAdd = ce("button", null, "+"); bAdd.type = "button"; bAdd.className = "btn green sm";
-bAdd.onclick = function() {
-var kg = parseFloat(iKg.value) || 0; if (kg <= 0) return;
-b.harvestedKg = Number(((Number(b.harvestedKg)||0) + kg).toFixed(2));
-if (typeof adjStock === "function") adjStock(sPr.value, kg, "Cosecha " + b.id);
-else if (typeof adjustStock === "function") adjustStock(sPr.value, kg, "Cosecha " + b.id);
-if (typeof saveState === "function") saveState();
-if (typeof render === "function") render();
-};
-tdCos.appendChild(iKg); tdCos.appendChild(document.createTextNode(" ")); tdCos.appendChild(sPr); tdCos.appendChild(document.createTextNode(" ")); tdCos.appendChild(bAdd);
-tr.appendChild(tdCos);
-var tdAc = ce("td");
-var bF = ce("button", null, "Ver Fórmula"); bF.type = "button"; bF.className = "btn outline sm"; bF.onclick = function() { verFormulaIdx = idx; if (typeof render === "function") render(); };
-var bE = ce("button", null, "Editar"); bE.type = "button"; bE.className = "btn gold sm"; bE.onclick = function() { editLoteIdx = idx; loadedPreset = null; if (typeof render === "function") render(); };
-var bD = ce("button", null, "Borrar"); bD.type = "button"; bD.className = "btn red sm"; bD.onclick = function() { if (confirm("¿Borrar lote " + b.id + "?")) { st.batches.splice(idx, 1); if (typeof saveState === "function") saveState(); if (typeof render === "function") render(); } };
-tdAc.appendChild(bF); tdAc.appendChild(bE); tdAc.appendChild(bD);
-tr.appendChild(tdAc);
-tb.appendChild(tr);
-});
-tbl.appendChild(tb);
-panel.appendChild(tbl);
-}
-setInterval(renderProdV6, 250);
-})();rn</script>rnrnrn
-rn<script>
-(function(){
-  if (window.__suPipelineEtapasV1) return;
-  window.__suPipelineEtapasV1 = true;
-
-  var ETAPA_ACTIVA = "Inoculación";
-
-  function ce(tag, css, txt) {
-    var el = document.createElement(tag);
-    if (css) el.style.cssText = css;
-    if (txt !== undefined && txt !== null) el.textContent = String(txt);
-    return el;
-  }
-  function mkL(t, elN) { var l = ce("label", null, t); l.appendChild(elN); return l; }
-
-  function normalizarEtapa(stStr) {
-    if (!stStr) return "Inoculación";
-    var s = stStr.toLowerCase();
-    if (s.indexOf("incub") !== -1) return "Incubación";
-    if (s.indexOf("fruct") !== -1 || s.indexOf("cosech") !== -1) return "Fructificación / Cosecha";
-    if (s.indexOf("final") !== -1 || s.indexOf("compost") !== -1 || s.indexOf("agotad") !== -1) return "Finalizado / Sustrato Agotado";
-    return "Inoculación";
+  function cerrarModal() {
+    var ov = document.getElementById("suModalEtapaOverlay");
+    if (ov) ov.remove();
   }
 
-  function avanzarEtapaLote(lote, siguienteEtapa) {
-    var actual = normalizarEtapa(lote.stage);
-    lote.stage = siguienteEtapa;
-    if (!Array.isArray(lote.stageHistory)) lote.stageHistory = [];
-    lote.stageHistory.push({ date: new Date().toISOString().slice(0, 10), from: actual, to: siguienteEtapa });
-    ETAPA_ACTIVA = siguienteEtapa;
-    if (typeof saveState === "function") saveState();
-    if (typeof render === "function") render();
-  }
-
-  function construirFlujoPorEtapas() {
-    var appEl = document.getElementById("appContent");
-    if (!appEl) return;
-    var panelForm = appEl.querySelector(".panel");
-    var h3 = panelForm ? panelForm.querySelector("h3") : null;
-    if (!h3) return;
-    var tit = h3.textContent.toLowerCase();
-    if (tit.indexOf("producción") === -1 && tit.indexOf("lote") === -1) return;
-    if (document.getElementById("suPipelineBox")) return;
-
+  // ===========================================================================
+  // VENTANA MODAL VERTICAL FLOTANTE PARA OPERAR CADA ETAPA (IDEAL MOVIL / PC)
+  // ===========================================================================
+  function abrirModalEtapa(etapaId, lotePreId) {
+    cerrarModal();
     var st = (typeof state !== "undefined" && state) ? state : {};
     if (!Array.isArray(st.batches)) st.batches = [];
     if (!Array.isArray(st.products)) st.products = [];
@@ -2138,517 +1728,52 @@ rn<script>
     if (!Array.isArray(st.discardLogs)) st.discardLogs = [];
     if (!Array.isArray(st.spentLogs)) st.spentLogs = [];
 
-    // 1. Ocultar el campo manual de "Etapa" en el formulario superior y la tabla antigua
-    var labelsForm = panelForm.querySelectorAll("label");
-    labelsForm.forEach(function(lbl) {
-      if (lbl.textContent.trim().indexOf("Etapa") === 0) {
-        lbl.style.display = "none";
-      }
-    });
-    var tablaAntigua = panelForm.querySelector("table");
-    if (tablaAntigua) tablaAntigua.style.display = "none";
-
-    // Asegurar que todo lote nuevo arranque en Inoculacion
-    st.batches.forEach(function(b) {
-      b.stage = normalizarEtapa(b.stage);
-    });
-
-    // 2. Contenedor Principal del Flujo Secuencial por Botones de Etapa
-    var pipeBox = ce("div");
-    pipeBox.id = "suPipelineBox";
-    pipeBox.className = "panel";
-
-    pipeBox.appendChild(ce("h3", null, "Control Operativo Secuencial por Etapa de Cultivo"));
-
-    var etapasDef = [
-      { id: "Inoculación", titulo: "1. Inoculación", color: "#1565c0", bg: "#e3f2fd", desc: "Lotes recién inoculados en asepsia. Finaliza esta fase para pasar a Incubación." },
-      { id: "Incubación", titulo: "2. Incubación", color: "#b26a00", bg: "#fff8e1", desc: "Colonización de micelio en sala oscura. Registra descartes por contaminación antes de pasar a Fructificación." },
-      { id: "Fructificación / Cosecha", titulo: "3. Fructificación / Cosecha", color: "#2e7d32", bg: "#e8f5e9", desc: "Producción activa por oleadas (Flush). Registra cosechas diarias y descartes; al terminar, pasa a Sustrato Agotado." },
-      { id: "Finalizado / Sustrato Agotado", titulo: "4. Sustrato Agotado", color: "#4e342e", bg: "#efebe9", desc: "Ciclo de fructificación concluido. Registra la descarga de sustrato agotado (kg) hacia Inventario para Compostaje." }
-    ];
-
-    // Barra de 4 Botones de Etapa
-    var navEtapas = ce("div", "display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;margin-bottom:14px;");
-    etapasDef.forEach(function(et) {
-      var count = st.batches.filter(function(b) { return normalizarEtapa(b.stage) === et.id; }).length;
-      var esActiva = (ETAPA_ACTIVA === et.id);
-      var btn = ce("button",
-        "padding:12px 14px;border-radius:8px;cursor:pointer;text-align:left;font-weight:700;font-size:0.88rem;transition:0.15s;" +
-        (esActiva
-          ? ("background:" + et.color + ";color:#fff;border:2px solid " + et.color + ";box-shadow:0 3px 8px rgba(0,0,0,0.15);")
-          : ("background:" + et.bg + ";color:" + et.color + ";border:1.5px solid " + et.color + ";opacity:0.88;"))
-      );
-      btn.type = "button";
-      btn.textContent = et.titulo + " (" + count + " lotes)";
-      btn.onclick = function() {
-        ETAPA_ACTIVA = et.id;
-        pipeBox.remove();
-        construirFlujoPorEtapas();
-      };
-      navEtapas.appendChild(btn);
-    });
-    pipeBox.appendChild(navEtapas);
-
-    var metaActual = etapasDef.find(function(e) { return e.id === ETAPA_ACTIVA; }) || etapasDef[0];
-    var bannerInfo = ce("div", "background:" + metaActual.bg + ";color:" + metaActual.color + ";border-left:4px solid " + metaActual.color + ";padding:9px 12px;border-radius:6px;font-size:0.84rem;font-weight:600;margin-bottom:14px;", metaActual.desc);
-    pipeBox.appendChild(bannerInfo);
-
-    // Filtrar los lotes que pertenecen a la etapa seleccionada
-    var lotesEtapa = [];
-    st.batches.forEach(function(b, idxReal) {
-      if (normalizarEtapa(b.stage) === ETAPA_ACTIVA) {
-        lotesEtapa.push({ lote: b, idx: idxReal });
-      }
-    });
-
-    // Tabla de Lotes en la Etapa Seleccionada
-    var tbl = ce("table", "margin-bottom:16px;");
-    var thead = ce("thead"), trh = ce("tr");
-    ["Código Lote", "Cepa / Especie", "Bloques Activos", "Sustrato Activo", "Cosechado", "Rend. / EB%", "Fórmula y Edición", "Avance de Etapa"].forEach(function(col) {
-      trh.appendChild(ce("th", null, col));
-    });
-    thead.appendChild(trh); tbl.appendChild(thead);
-
-    var tb = ce("tbody");
-    if (lotesEtapa.length === 0) {
-      var trVacio = ce("tr");
-      var tdV = ce("td", "text-align:center;color:var(--muted);padding:14px;", "No hay lotes en la etapa '" + ETAPA_ACTIVA + "' en este momento.");
-      tdV.colSpan = 8;
-      trVacio.appendChild(tdV);
-      tb.appendChild(trVacio);
-    } else {
-      lotesEtapa.forEach(function(item) {
-        var b = item.lote;
-        var idxReal = item.idx;
-        var tr = ce("tr");
-
-        var bInit = Number(b.blocks) || 0;
-        var bDisc = Number(b.discardedBlocks) || 0;
-        var bAct = Math.max(0, bInit - bDisc);
-        var pBloque = Number(b.blockWeight) || (bInit > 0 ? (Number(b.substrateKg || 0) / bInit) : 0);
-        var sustAct = Number((bAct * pBloque).toFixed(2));
-        var cosKg = Number(b.harvestedKg) || 0;
-        var ebReal = sustAct > 0 ? ((cosKg / sustAct) * 100).toFixed(1) : "0.0";
-        var kgBlq = bAct > 0 ? (cosKg / bAct).toFixed(2) : "0.00";
-
-        tr.appendChild(ce("td", "font-weight:700;", b.id));
-        tr.appendChild(ce("td", null, b.strain));
-
-        var tdBlq = ce("td");
-        tdBlq.innerHTML = "<strong>" + bAct + " / " + bInit + "</strong> blq" + (bDisc > 0 ? " <span style='color:var(--red);font-size:0.75rem;'>(-" + bDisc + " desc.)</span>" : "");
-        tr.appendChild(tdBlq);
-
-        tr.appendChild(ce("td", "font-weight:700;", sustAct + " kg"));
-        tr.appendChild(ce("td", "color:var(--green);font-weight:700;", cosKg + " kg"));
-
-        var tdRend = ce("td");
-        tdRend.innerHTML = "<span class='badge b-ok'>" + ebReal + "% EB</span> <small style='font-weight:700;'>(" + kgBlq + " kg/blq)</small>";
-        tr.appendChild(tdRend);
-
-        // Botones de Formula, Editar y Borrar (reutilizando botones de la tabla original oculta)
-        var tdAcc = ce("td");
-        var bForm = ce("button", null, "Ver Fórmula"); bForm.type = "button"; bForm.className = "btn outline sm";
-        bForm.onclick = function() {
-          if (tablaAntigua) {
-            var btnsOrig = tablaAntigua.querySelectorAll("tbody tr")[idxReal]?.querySelectorAll("button");
-            if (btnsOrig && btnsOrig[1]) btnsOrig[1].click();
-          }
-        };
-        var bEdit = ce("button", null, "Editar"); bEdit.type = "button"; bEdit.className = "btn gold sm";
-        bEdit.onclick = function() {
-          if (tablaAntigua) {
-            var btnsOrig = tablaAntigua.querySelectorAll("tbody tr")[idxReal]?.querySelectorAll("button");
-            if (btnsOrig && btnsOrig[2]) btnsOrig[2].click();
-          }
-        };
-        var bDel = ce("button", null, "Borrar"); bDel.type = "button"; bDel.className = "btn red sm";
-        bDel.onclick = function() {
-          if (confirm("¿Eliminar el lote " + b.id + "?")) {
-            st.batches.splice(idxReal, 1);
-            if (typeof saveState === "function") saveState();
-if (typeof render === "function") render();
-}
-};
-tdAcc.appendChild(bForm); tdAcc.appendChild(bEdit); tdAcc.appendChild(bDel);
-tr.appendChild(tdAcc);
-// Boton Secuencial de Avance a la Siguiente Etapa
-var tdNext = ce("td");
-if (ETAPA_ACTIVA === "Inoculación") {
-var bNext1 = ce("button", null, "Terminar Inoculación → Incubación");
-bNext1.type = "button"; bNext1.className = "btn green sm";
-bNext1.onclick = function() {
-if (confirm("¿Confirmas que el lote " + b.id + " completó su Inoculación y pasa a sala de Incubación?")) {
-avanzarEtapaLote(b, "Incubación");
-}
-};
-tdNext.appendChild(bNext1);
-} else if (ETAPA_ACTIVA === "Incubación") {
-var bNext2 = ce("button", null, "Terminar Incubación → Fructificación");
-bNext2.type = "button"; bNext2.className = "btn green sm";
-bNext2.onclick = function() {
-if (confirm("¿Confirmas que el lote " + b.id + " colonizó completamente y pasa a Fructificación / Cosecha?")) {
-avanzarEtapaLote(b, "Fructificación / Cosecha");
-}
-};
-tdNext.appendChild(bNext2);
-} else if (ETAPA_ACTIVA === "Fructificación / Cosecha") {
-var bNext3 = ce("button", null, "Cerrar Cosecha → Sustrato Agotado");
-bNext3.type = "button"; bNext3.className = "btn gold sm";
-bNext3.onclick = function() {
-if (confirm("¿Confirmas que finalizó la cosecha de oleadas del lote " + b.id + " y pasa a Sustrato Agotado?")) {
-avanzarEtapaLote(b, "Finalizado / Sustrato Agotado");
-}
-};
-tdNext.appendChild(bNext3);
-} else {
-var spDone = ce("span", null, "Ciclo Productivo Completado");
-spDone.className = "badge b-ok";
-tdNext.appendChild(spDone);
-}
-tr.appendChild(tdNext);
-tb.appendChild(tr);
-});
-}
-tbl.appendChild(tb);
-pipeBox.appendChild(tbl);
-var hoy = new Date().toISOString().slice(0, 10);
-// =========================================================================
-// HERRAMIENTAS ESPECIFICAS SEGUN LA ETAPA SELECCIONADA
-// =========================================================================
-// A) EN INCUBACIÓN O FRUCTIFICACIÓN: REGISTRO DE DESCARTE DE BLOQUES
-if (ETAPA_ACTIVA === "Incubación" || ETAPA_ACTIVA === "Fructificación / Cosecha") {
-var boxDisc = ce("div", "background:#fff5f5;border:1.5px solid #f5c6cb;border-radius:8px;padding:12px;margin-bottom:14px;");
-boxDisc.appendChild(ce("div", "font-weight:700;color:var(--red);margin-bottom:8px;font-size:0.9rem;", "Registro de Descarte de Bloques en " + ETAPA_ACTIVA + " (Recalcula Rendimiento Real)"));
-var rD = ce("div"); rD.className = "form-row";
-var selLD = ce("select");
-lotesEtapa.forEach(function(it) {
-var act = Math.max(0, (Number(it.lote.blocks)||0) - (Number(it.lote.discardedBlocks)||0));
-var o = ce("option", null, it.lote.id + " — " + it.lote.strain + " (Activos: " + act + " blq)");
-o.value = it.lote.id; selLD.appendChild(o);
-});
-var iFD = ce("input", "width:130px;"); iFD.type = "date"; iFD.value = hoy;
-var iCD = ce("input", "width:75px;"); iCD.type = "number"; iCD.min = "1"; iCD.value = "1";
-var sCausa = ce("select");
-["Contaminación Trichoderma (Moho verde)", "Contaminación bacteriana / fermentación", "Contaminación por insectos / ácaros", "Falla de colonización del micelio", "Daño físico de bolsa / sustrato", "Otra causa"].forEach(function(c) {
-var o = ce("option", null, c); o.value = c; sCausa.appendChild(o);
-});
-var bAddD = ce("button", null, "Registrar Descarte"); bAddD.type = "button"; bAddD.className = "btn red sm";
-bAddD.onclick = function() {
-if (lotesEtapa.length === 0) return alert("No hay lotes activos en esta etapa.");
-var lt = st.batches.find(function(x) { return x.id === selLD.value; });
-if (!lt) return;
-var cant = parseInt(iCD.value, 10) || 0;
-var disp = Math.max(0, (Number(lt.blocks)||0) - (Number(lt.discardedBlocks)||0));
-if (cant <= 0 || cant > disp) return alert("Cantidad inválida. Bloques activos: " + disp);
-lt.discardedBlocks = (Number(lt.discardedBlocks) || 0) + cant;
-st.discardLogs.unshift({ date: iFD.value || hoy, batchId: lt.id, stage: ETAPA_ACTIVA, blocksDiscarded: cant, cause: sCausa.value });
-if (typeof saveState === "function") saveState();
-if (typeof render === "function") render();
-};
-rD.appendChild(mkL("Lote en " + ETAPA_ACTIVA, selLD));
-rD.appendChild(mkL("Fecha", iFD));
-rD.appendChild(mkL("Bloques Descartados", iCD));
-rD.appendChild(mkL("Causa", sCausa));
-rD.appendChild(bAddD);
-boxDisc.appendChild(rD);
-var logsStageD = st.discardLogs.filter(function(l) { return normalizarEtapa(l.stage) === ETAPA_ACTIVA; });
-if (logsStageD.length > 0) {
-var tD = ce("table");
-var thD = ce("thead"), trHD = ce("tr");
-["Fecha", "Lote", "Bloques Descartados", "Causa", "Acción"].forEach(function(t) { trHD.appendChild(ce("th", null, t)); });
-thD.appendChild(trHD); tD.appendChild(thD);
-var tbD = ce("tbody");
-logsStageD.forEach(function(lg) {
-var tr = ce("tr");
-tr.appendChild(ce("td", null, lg.date));
-tr.appendChild(ce("td", "font-weight:700;", lg.batchId));
-tr.appendChild(ce("td", "color:var(--red);font-weight:700;", "-" + lg.blocksDiscarded + " blq"));
-tr.appendChild(ce("td", null, lg.cause));
-var tdA = ce("td");
-var bAn = ce("button", null, "Anular"); bAn.type = "button"; bAn.className = "btn outline sm";
-bAn.onclick = function() {
-if (!confirm("¿Anular descarte y restaurar bloques?")) return;
-var lt = st.batches.find(function(x) { return x.id === lg.batchId; });
-if (lt) lt.discardedBlocks = Math.max(0, (Number(lt.discardedBlocks)||0) - (Number(lg.blocksDiscarded)||0));
-var idxRealD = st.discardLogs.indexOf(lg);
-if (idxRealD !== -1) st.discardLogs.splice(idxRealD, 1);
-if (typeof saveState === "function") saveState();
-if (typeof render === "function") render();
-};
-tdA.appendChild(bAn); tr.appendChild(tdA);
-tbD.appendChild(tr);
-});
-tD.appendChild(tbD);
-boxDisc.appendChild(tD);
-}
-pipeBox.appendChild(boxDisc);
-}
-// B) EN FRUCTIFICACIÓN / COSECHA: BITÁCORA DE COSECHA DIARIA POR OLEADA
-if (ETAPA_ACTIVA === "Fructificación / Cosecha") {
-var boxCos = ce("div", "background:#f2faf3;border:1.5px solid #b7d9ba;border-radius:8px;padding:12px;margin-bottom:14px;");
-boxCos.appendChild(ce("div", "font-weight:700;color:var(--green);margin-bottom:8px;font-size:0.9rem;", "Bitácora de Cosecha Diaria por Lote y Oleada (Suma Automáticamente a Inventario)"));
-var rC = ce("div"); rC.className = "form-row";
-var selLC = ce("select");
-lotesEtapa.forEach(function(it) {
-var o = ce("option", null, it.lote.id + " — " + it.lote.strain);
-o.value = it.lote.id; selLC.appendChild(o);
-});
-var iFC = ce("input", "width:130px;"); iFC.type = "date"; iFC.value = hoy;
-var sOl = ce("select");
-["1.ª Oleada (Flush 1)", "2.ª Oleada (Flush 2)", "3.ª Oleada (Flush 3)", "4.ª Oleada / Residual"].forEach(function(fl) {
-var o = ce("option", null, fl); o.value = fl; sOl.appendChild(o);
-});
-var sPrC = ce("select");
-st.products.forEach(function(p) {
-var n = (p.name || "").toLowerCase();
-if (n.indexOf("sustrato agotado") === -1 && n.indexOf("compost") === -1) {
-var o = ce("option", null, p.name); o.value = p.id; sPrC.appendChild(o);
-}
-});
-var iKgC = ce("input", "width:85px;"); iKgC.type = "number"; iKgC.step = "0.1"; iKgC.min = "0.1"; iKgC.placeholder = "kg";
-var bAddC = ce("button", null, "Registrar Cosecha"); bAddC.type = "button"; bAddC.className = "btn green sm";
-bAddC.onclick = function() {
-if (lotesEtapa.length === 0) return alert("No hay lotes en Fructificación.");
-var lt = st.batches.find(function(x) { return x.id === selLC.value; });
-var kg = parseFloat(iKgC.value) || 0;
-if (!lt || kg <= 0) return alert("Selecciona el lote e ingresa los kg cosechados.");
-lt.harvestedKg = Number(((Number(lt.harvestedKg) || 0) + kg).toFixed(2));
-if (typeof adjStock === "function") adjStock(sPrC.value, kg, "Cosecha " + lt.id + " (" + sOl.value + ")");
-else if (typeof adjustStock === "function") adjustStock(sPrC.value, kg, "Cosecha " + lt.id);
-st.harvestLogs.unshift({ date: iFC.value || hoy, batchId: lt.id, flush: sOl.value, productId: sPrC.value, kg: kg });
-if (typeof saveState === "function") saveState();
-if (typeof render === "function") render();
-};
-rC.appendChild(mkL("Lote en Fructificación", selLC));
-rC.appendChild(mkL("Fecha", iFC));
-rC.appendChild(mkL("Oleada / Flush", sOl));
-rC.appendChild(mkL("Producto Destino", sPrC));
-rC.appendChild(mkL("Cosechado (kg)", iKgC));
-rC.appendChild(bAddC);
-boxCos.appendChild(rC);
-var tC = ce("table");
-var thC = ce("thead"), trHC = ce("tr");
-["Fecha", "Lote", "Oleada", "Producto Ingresado", "Cantidad (kg)", "Acción"].forEach(function(t) { trHC.appendChild(ce("th", null, t)); });
-thC.appendChild(trHC); tC.appendChild(thC);
-var tbC = ce("tbody");
-if (st.harvestLogs.length === 0) {
-var trEC = ce("tr"); var tdEC = ce("td", "color:var(--muted);", "Sin cosechas diarias registradas aún."); tdEC.colSpan = 6; trEC.appendChild(tdEC); tbC.appendChild(trEC);
-} else {
-st.harvestLogs.forEach(function(lg, i) {
-var tr = ce("tr");
-var pr = st.products.find(function(p) { return p.id === lg.productId; });
-tr.appendChild(ce("td", null, lg.date));
-tr.appendChild(ce("td", "font-weight:700;", lg.batchId));
-tr.appendChild(ce("td", null, lg.flush));
-tr.appendChild(ce("td", null, pr ? pr.name : "Setas Frescas"));
-tr.appendChild(ce("td", "color:var(--green);font-weight:700;", "+" + lg.kg + " kg"));
-var tdA = ce("td");
-var bDel = ce("button", null, "Borrar"); bDel.type = "button"; bDel.className = "btn red sm";
-bDel.onclick = function() {
-if (!confirm("¿Borrar esta cosecha y descontarla del inventario?")) return;
-var lt = st.batches.find(function(x) { return x.id === lg.batchId; });
-if (lt) lt.harvestedKg = Math.max(0, Number(((Number(lt.harvestedKg)||0) - (Number(lg.kg)||0)).toFixed(2)));
-if (typeof adjStock === "function") adjStock(lg.productId, -(Number(lg.kg)||0), "Anulación cosecha " + lg.batchId);
-st.harvestLogs.splice(i, 1);
-if (typeof saveState === "function") saveState();
-if (typeof render === "function") render();
-};
-tdA.appendChild(bDel); tr.appendChild(tdA);
-tbC.appendChild(tr);
-});
-}
-tC.appendChild(tbC);
-boxCos.appendChild(tC);
-pipeBox.appendChild(boxCos);
-}
-// C) EN FINALIZADO / SUSTRATO AGOTADO: DESCARGA A INVENTARIO PARA COMPOSTAJE
-if (ETAPA_ACTIVA === "Finalizado / Sustrato Agotado") {
-var boxSub = ce("div", "background:#fdf6e9;border:1.5px solid #e5c78a;border-radius:8px;padding:12px;");
-boxSub.appendChild(ce("div", "font-weight:700;color:#7a5214;margin-bottom:8px;font-size:0.9rem;", "Descarga de Sustrato Agotado por Lote (Ingresa kg Reales a Inventario para Compostaje)"));
-var rS = ce("div"); rS.className = "form-row";
-var selLS = ce("select");
-lotesEtapa.forEach(function(it) {
-var o = ce("option", null, it.lote.id + " — " + it.lote.strain + " (Descargado: " + (it.lote.spentSubstrateKg || 0) + " kg)");
-o.value = it.lote.id; selLS.appendChild(o);
-});
-var iFS = ce("input", "width:130px;"); iFS.type = "date"; iFS.value = hoy;
-var iBS = ce("input", "width:75px;"); iBS.type = "number"; iBS.min = "1"; iBS.placeholder = "blq";
-var iKgS = ce("input", "width:95px;"); iKgS.type = "number"; iKgS.step = "0.5"; iKgS.min = "0.5"; iKgS.placeholder = "kg reales";
-var iObs = ce("input", "min-width:160px;"); iObs.placeholder = "Observación / destino pila compost";
-var bAddS = ce("button", null, "Ingresar Sustrato Agotado"); bAddS.type = "button"; bAddS.className = "btn gold sm";
-bAddS.onclick = function() {
-if (lotesEtapa.length === 0) return alert("No hay lotes finalizados en esta etapa.");
-var lt = st.batches.find(function(x) { return x.id === selLS.value; });
-var kgReal = parseFloat(iKgS.value) || 0;
-if (!lt || kgReal <= 0) return alert("Selecciona el lote e ingresa los kg reales pesados.");
-var blq = parseInt(iBS.value, 10) || Math.max(0, (Number(lt.blocks)||0) - (Number(lt.discardedBlocks)||0));
-var prodSub = st.products.find(function(p) {
-var n = (p.name || "").toLowerCase();
-return n.indexOf("sustrato agotado") !== -1 || n.indexOf("compostado") !== -1;
-});
-if (!prodSub) {
-prodSub = { id: "p-sub-agotado", name: "Sustrato Agotado / Compostado (kg)", detal: 1.5, mayor: 1.0, minMayor: 20, stock: 0, minStock: 10 };
-st.products.push(prodSub);
-}
-if (typeof adjStock === "function") adjStock(prodSub.id, kgReal, "Sustrato agotado lote " + lt.id);
-else prodSub.stock = Number((Number(prodSub.stock || 0) + kgReal).toFixed(2));
-lt.spentSubstrateKg = Number(((Number(lt.spentSubstrateKg) || 0) + kgReal).toFixed(2));
-st.spentLogs.unshift({ date: iFS.value || hoy, batchId: lt.id, blocks: blq, kg: kgReal, notes: iObs.value.trim() || "Descarga a compostaje" });
-if (typeof saveState === "function") saveState();
-if (typeof render === "function") render();
-};
-rS.appendChild(mkL("Lote Finalizado", selLS));
-rS.appendChild(mkL("Fecha", iFS));
-rS.appendChild(mkL("Bloques", iBS));
-rS.appendChild(mkL("Peso Recuperado (kg)", iKgS));
-rS.appendChild(mkL("Observación", iObs));
-rS.appendChild(bAddS);
-boxSub.appendChild(rS);
-var tS = ce("table");
-var thS = ce("thead"), trHS = ce("tr");
-["Fecha", "Lote Origen", "Bloques", "Sustrato Agotado (kg)", "Observación", "Acción"].forEach(function(t) { trHS.appendChild(ce("th", null, t)); });
-thS.appendChild(trHS); tS.appendChild(thS);
-var tbS = ce("tbody");
-if (st.spentLogs.length === 0) {
-var trES = ce("tr"); var tdES = ce("td", "color:var(--muted);", "Sin descargas de sustrato agotado registradas aún."); tdES.colSpan = 6; trES.appendChild(tdES); tbS.appendChild(trES);
-} else {
-st.spentLogs.forEach(function(lg, i) {
-var tr = ce("tr");
-tr.appendChild(ce("td", null, lg.date));
-tr.appendChild(ce("td", "font-weight:700;", lg.batchId));
-tr.appendChild(ce("td", null, lg.blocks + " blq"));
-tr.appendChild(ce("td", "font-weight:700;color:#7a5214;", "+" + lg.kg + " kg"));
-tr.appendChild(ce("td", null, lg.notes));
-var tdA = ce("td");
-var bDel = ce("button", null, "Borrar"); bDel.type = "button"; bDel.className = "btn red sm";
-bDel.onclick = function() {
-if (!confirm("¿Anular descarga y descontarla del inventario?")) return;
-var lt = st.batches.find(function(x) { return x.id === lg.batchId; });
-if (lt) lt.spentSubstrateKg = Math.max(0, Number(((Number(lt.spentSubstrateKg)||0) - (Number(lg.kg)||0)).toFixed(2)));
-var prodSub = st.products.find(function(p) { var n = (p.name||"").toLowerCase(); return n.indexOf("sustrato agotado") !== -1 || n.indexOf("compostado") !== -1; });
-if (prodSub && typeof adjStock === "function") adjStock(prodSub.id, -(Number(lg.kg)||0), "Anulación sustrato agotado " + lg.batchId);
-st.spentLogs.splice(i, 1);
-if (typeof saveState === "function") saveState();
-if (typeof render === "function") render();
-};
-tdA.appendChild(bDel); tr.appendChild(tdA);
-tbS.appendChild(tr);
-});
-}
-tS.appendChild(tbS);
-boxSub.appendChild(tS);
-pipeBox.appendChild(boxSub);
-}
-appEl.appendChild(pipeBox);
-}
-setInterval(construirFlujoPorEtapas, 250);
-})();rn</script>rn<script>
-(function(){
-  if (window.__suModalEtapasV1) return;
-  window.__suModalEtapasV1 = true;
-
-  function ce(tag, css, txt) {
-    var el = document.createElement(tag);
-    if (css) el.style.cssText = css;
-    if (txt !== undefined && txt !== null) el.textContent = String(txt);
-    return el;
-  }
-
-  function normEtapa(stStr) {
-    if (!stStr) return "Inoculación";
-    var s = stStr.toLowerCase();
-    if (s.indexOf("incub") !== -1) return "Incubación";
-    if (s.indexOf("fruct") !== -1 || s.indexOf("cosech") !== -1) return "Fructificación / Cosecha";
-    if (s.indexOf("final") !== -1 || s.indexOf("compost") !== -1 || s.indexOf("agotad") !== -1) return "Finalizado / Sustrato Agotado";
-    return "Inoculación";
-  }
-
-  var ETAPAS_META = {
-    "Inoculación": { titulo: "1. Inoculación", color: "#1565c0", bg: "#e3f2fd", sig: "Incubación", btnSig: "Terminar Inoculación → Incubación" },
-    "Incubación": { titulo: "2. Incubación", color: "#b26a00", bg: "#fff8e1", sig: "Fructificación / Cosecha", btnSig: "Colonización Lista → Fructificación" },
-    "Fructificación / Cosecha": { titulo: "3. Fructificación / Cosecha", color: "#2e7d32", bg: "#e8f5e9", sig: "Finalizado / Sustrato Agotado", btnSig: "Cerrar Cosecha → Sustrato Agotado" },
-    "Finalizado / Sustrato Agotado": { titulo: "4. Sustrato Agotado", color: "#4e342e", bg: "#efebe9", sig: null, btnSig: null }
-  };
-
-  function cerrarModalEtapa() {
-    var m = document.getElementById("suModalEtapaOverlay");
-    if (m) m.remove();
-  }
-
-  function abrirModalEtapa(etapaId, lotePreseleccionadoId) {
-    cerrarModalEtapa();
-
-    var st = (typeof state !== "undefined" && state) ? state : {};
-    if (!Array.isArray(st.batches)) st.batches = [];
-    if (!Array.isArray(st.products)) st.products = [];
-    if (!Array.isArray(st.harvestLogs)) st.harvestLogs = [];
-    if (!Array.isArray(st.discardLogs)) st.discardLogs = [];
-    if (!Array.isArray(st.spentLogs)) st.spentLogs = [];
-
-    var meta = ETAPAS_META[etapaId] || ETAPAS_META["Inoculación"];
+    var meta = ETAPAS_INFO[etapaId] || ETAPAS_INFO["Inoculación"];
     var lotes = st.batches.filter(function(b) { return normEtapa(b.stage) === etapaId; });
     var hoy = new Date().toISOString().slice(0, 10);
 
-    // Fondo oscuro flotante
-    var overlay = ce("div",
-      "position:fixed;inset:0;background:rgba(25,14,13,0.68);z-index:9999;display:flex;align-items:center;justify-content:center;padding:12px;backdrop-filter:blur(2px);"
-    );
+    var overlay = ce("div", "position:fixed;inset:0;background:rgba(25,14,13,0.68);z-index:9999;display:flex;align-items:center;justify-content:center;padding:12px;backdrop-filter:blur(2px);");
     overlay.id = "suModalEtapaOverlay";
-    overlay.onclick = function(e) { if (e.target === overlay) cerrarModalEtapa(); };
+    overlay.onclick = function(e) { if (e.target === overlay) cerrarModal(); };
 
-    // Ventana rectangular vertical con bordes redondeados (ideal celular)
-    var card = ce("div",
-      "width:100%;max-width:440px;max-height:90vh;overflow-y:auto;background:#ffffff;border-radius:20px;border:2px solid " + meta.color + ";box-shadow:0 16px 40px rgba(0,0,0,0.35);display:flex;flex-direction:column;"
-    );
+    var card = ce("div", "width:100%;max-width:440px;max-height:90vh;overflow-y:auto;background:#ffffff;border-radius:20px;border:2px solid " + meta.color + ";box-shadow:0 16px 40px rgba(0,0,0,0.35);display:flex;flex-direction:column;");
 
-    // Cabecera de la ventana
-    var head = ce("div",
-      "background:" + meta.color + ";color:#fff;padding:14px 16px;border-radius:17px 17px 0 0;display:flex;justify-content:space-between;align-items:center;position:sticky;top:0;z-index:2;"
-    );
-    var headTitle = ce("div");
-    headTitle.appendChild(ce("div", "font-size:1.05rem;font-weight:800;", meta.titulo));
-    headTitle.appendChild(ce("div", "font-size:0.76rem;opacity:0.9;", lotes.length + " lote(s) activo(s) en esta fase"));
-    var btnCloseX = ce("button", "background:rgba(255,255,255,0.2);color:#fff;border:none;border-radius:50%;width:32px;height:32px;font-size:1rem;font-weight:700;cursor:pointer;", "✕");
-    btnCloseX.type = "button";
-    btnCloseX.onclick = cerrarModalEtapa;
-    head.appendChild(headTitle);
-    head.appendChild(btnCloseX);
+    var head = ce("div", "background:" + meta.color + ";color:#fff;padding:14px 16px;border-radius:17px 17px 0 0;display:flex;justify-content:space-between;align-items:center;position:sticky;top:0;z-index:2;");
+    var hTitle = ce("div");
+    hTitle.appendChild(ce("div", "font-size:1.05rem;font-weight:800;", meta.titulo));
+    hTitle.appendChild(ce("div", "font-size:0.76rem;opacity:0.9;", lotes.length + " lote(s) en esta fase"));
+    var bCloseX = ce("button", "background:rgba(255,255,255,0.2);color:#fff;border:none;border-radius:50%;width:32px;height:32px;font-size:1rem;font-weight:700;cursor:pointer;", "✕");
+    bCloseX.type = "button"; bCloseX.onclick = cerrarModal;
+    head.appendChild(hTitle); head.appendChild(bCloseX);
     card.appendChild(head);
 
-    // Cuerpo vertical interior
     var body = ce("div", "padding:16px;display:flex;flex-direction:column;gap:14px;");
 
     if (lotes.length === 0) {
-      body.appendChild(ce("div", "background:" + meta.bg + ";color:" + meta.color + ";padding:16px;border-radius:12px;text-align:center;font-weight:600;font-size:0.88rem;",
-        "No hay lotes en '" + etapaId + "' actualmente."
-      ));
+      body.appendChild(ce("div", "background:" + meta.bg + ";color:" + meta.color + ";padding:16px;border-radius:12px;text-align:center;font-weight:600;font-size:0.88rem;", "No hay lotes en '" + etapaId + "' en este momento."));
     } else {
-      // Selector grande de Lote dentro de la etapa
       var boxSel = ce("div", "background:" + meta.bg + ";padding:12px;border-radius:12px;border:1px solid " + meta.color + ";");
       boxSel.appendChild(ce("div", "font-size:0.78rem;font-weight:700;color:" + meta.color + ";margin-bottom:5px;", "SELECCIONA EL LOTE A OPERAR:"));
       var selLote = ce("select", "width:100%;padding:10px;font-size:0.92rem;font-weight:700;border-radius:10px;border:1.5px solid " + meta.color + ";background:#fff;");
       lotes.forEach(function(b) {
         var o = ce("option", null, b.id + " • " + b.strain);
         o.value = b.id;
-        if (lotePreseleccionadoId && b.id === lotePreseleccionadoId) o.selected = true;
+        if (lotePreId && b.id === lotePreId) o.selected = true;
         selLote.appendChild(o);
       });
       boxSel.appendChild(selLote);
 
-      var infoLoteDiv = ce("div", "margin-top:8px;font-size:0.82rem;color:#271918;line-height:1.45;");
-      boxSel.appendChild(infoLoteDiv);
+      var infoDiv = ce("div", "margin-top:8px;font-size:0.82rem;color:#271918;line-height:1.45;");
+      boxSel.appendChild(infoDiv);
       body.appendChild(boxSel);
 
-      // Contenedor dinamico de formularios para el lote elegido
       var formArea = ce("div", "display:flex;flex-direction:column;gap:12px;");
       body.appendChild(formArea);
 
-      function getLoteActual() {
-        return lotes.find(function(x) { return x.id === selLote.value; }) || lotes[0];
-      }
+      function getLoteAct() { return lotes.find(function(x) { return x.id === selLote.value; }) || lotes[0]; }
 
-      function renderContenidoLote() {
-        var b = getLoteActual();
+      function renderModalBody() {
+        var b = getLoteAct();
         if (!b) return;
         var bInit = Number(b.blocks) || 0;
         var bDisc = Number(b.discardedBlocks) || 0;
@@ -2659,80 +1784,72 @@ setInterval(construirFlujoPorEtapas, 250);
         var ebReal = sustAct > 0 ? ((cosKg / sustAct) * 100).toFixed(1) : "0.0";
         var kgBlq = bAct > 0 ? (cosKg / bAct).toFixed(2) : "0.00";
 
-        infoLoteDiv.innerHTML =
+        infoDiv.innerHTML =
           "<strong>Bloques activos:</strong> " + bAct + " / " + bInit + (bDisc > 0 ? " <span style='color:var(--red);'>(-" + bDisc + " desc.)</span>" : "") +
-          " • <strong>Sustrato sano:</strong> " + sustAct + " kg<br>" +
-          "<strong>Cosechado:</strong> " + cosKg + " kg • <strong>EB Real:</strong> " + ebReal + "% (" + kgBlq + " kg/blq)";
-
-        formArea.innerHTML = "";
-
-        function mkField(lblTxt, inpEl) {
-          var w = ce("div", "display:flex;flex-direction:column;gap:4px;");
-          w.appendChild(ce("span", "font-size:0.78rem;font-weight:700;color:#6b5856;", lblTxt));
-          inpEl.style.width = "100%";
-          inpEl.style.padding = "9px 10px";
-          inpEl.style.borderRadius = "10px";
-          inpEl.style.fontSize = "0.92rem";
-          w.appendChild(inpEl);
-          return w;
-        }
-
-        // 1. SI ES FRUCTIFICACIÓN: FORMULARIO VERTICAL DE COSECHA DIARIA
-        if (etapaId === "Fructificación / Cosecha") {
-          var cardCos = ce("div", "background:#f2faf3;border:1.5px solid #b7d9ba;border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:10px;");
-          cardCos.appendChild(ce("div", "font-weight:800;color:var(--green);font-size:0.9rem;", "Registrar Cosecha del Día"));
-
-          var iFecC = ce("input"); iFecC.type = "date"; iFecC.value = hoy;
-          var sOl = ce("select");
-          ["1.ª Oleada (Flush 1)", "2.ª Oleada (Flush 2)", "3.ª Oleada (Flush 3)", "4.ª Oleada / Residual"].forEach(function(fl) {
-            var o = ce("option", null, fl); o.value = fl; sOl.appendChild(o);
-          });
-          var sPr = ce("select");
-          st.products.forEach(function(p) {
-            var n = (p.name || "").toLowerCase();
-            if (n.indexOf("sustrato agotado") === -1 && n.indexOf("compost") === -1) {
-              var o = ce("option", null, p.name); o.value = p.id; sPr.appendChild(o);
-            }
-          });
-          var iKg = ce("input"); iKg.type = "number"; iKg.step = "0.1"; iKg.min = "0.1"; iKg.placeholder = "Ej. 4.5";
-
-          var bSaveC = ce("button", "width:100%;padding:11px;border-radius:10px;font-size:0.92rem;", "+ Guardar Cosecha en Inventario");
-          bSaveC.type = "button"; bSaveC.className = "btn green";
-          bSaveC.onclick = function() {
-            var kg = parseFloat(iKg.value) || 0;
-            if (kg <= 0) return alert("Ingresa los kilogramos cosechados.");
-            b.harvestedKg = Number(((Number(b.harvestedKg) || 0) + kg).toFixed(2));
-            if (typeof adjStock === "function") adjStock(sPr.value, kg, "Cosecha " + b.id + " (" + sOl.value + ")");
-            else if (typeof adjustStock === "function") adjustStock(sPr.value, kg, "Cosecha " + b.id);
-            st.harvestLogs.unshift({ date: iFecC.value || hoy, batchId: b.id, flush: sOl.value, productId: sPr.value, kg: kg });
-            if (typeof saveState === "function") saveState();
-            if (typeof render === "function") render();
-            abrirModalEtapa(etapaId, b.id);
-          };
-
-          cardCos.appendChild(mkField("Fecha de Cosecha", iFecC));
-          cardCos.appendChild(mkField("Oleada / Flush", sOl));
-          cardCos.appendChild(mkField("Producto Comercial Destino", sPr));
-          cardCos.appendChild(mkField("Peso Cosechado (kg)", iKg));
-          cardCos.appendChild(bSaveC);
-          formArea.appendChild(cardCos);
-        }
-
-        // 2. SI ES INCUBACIÓN O FRUCTIFICACIÓN: FORMULARIO VERTICAL DE DESCARTE DE BLOQUES
-        if (etapaId === "Incubación" || etapaId === "Fructificación / Cosecha") {
+" • Sustrato sano: " + sustAct + " kg
+" +
+"Cosechado: " + cosKg + " kg • EB Real: " + ebReal + "% (" + kgBlq + " kg/blq)";
+formArea.innerHTML = "";
+function mkField(lblTxt, inpEl) {
+var w = ce("div", "display:flex;flex-direction:column;gap:4px;");
+w.appendChild(ce("span", "font-size:0.78rem;font-weight:700;color:#6b5856;", lblTxt));
+inpEl.style.width = "100%"; inpEl.style.padding = "9px 10px"; inpEl.style.borderRadius = "10px"; inpEl.style.fontSize = "0.92rem";
+w.appendChild(inpEl); return w;
+}
+// Boton rapido para abrir Ficha Tecnica de este lote
+var bVerF = ce("button", "width:100%;padding:9px;border-radius:10px;font-size:0.86rem;", "Ver / Imprimir Ficha Técnica de " + b.id);
+bVerF.type = "button"; bVerF.className = "btn outline";
+bVerF.onclick = function() {
+LOTE_FICHA_IDX = st.batches.indexOf(b);
+cerrarModal();
+if (typeof render === "function") render();
+};
+formArea.appendChild(bVerF);
+// En Fructificacion: Registro de Cosecha Diaria por Oleada
+if (etapaId === "Fructificación / Cosecha") {
+var cardCos = ce("div", "background:#f2faf3;border:1.5px solid #b7d9ba;border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:10px;");
+cardCos.appendChild(ce("div", "font-weight:800;color:var(--green);font-size:0.9rem;", "Registrar Cosecha del Día"));
+var iFecC = ce("input"); iFecC.type = "date"; iFecC.value = hoy;
+var sOl = ce("select");
+["1.ª Oleada (Flush 1)", "2.ª Oleada (Flush 2)", "3.ª Oleada (Flush 3)", "4.ª Oleada / Residual"].forEach(function(fl) { var o = ce("option", null, fl); o.value = fl; sOl.appendChild(o); });
+var sPr = ce("select");
+st.products.forEach(function(p) {
+var n = (p.name || "").toLowerCase();
+if (n.indexOf("sustrato agotado") === -1 && n.indexOf("compost") === -1) { var o = ce("option", null, p.name); o.value = p.id; sPr.appendChild(o); }
+});
+var iKg = ce("input"); iKg.type = "number"; iKg.step = "0.1"; iKg.min = "0.1"; iKg.placeholder = "Ej. 4.5";
+var bSaveC = ce("button", "width:100%;padding:11px;border-radius:10px;font-size:0.92rem;", "+ Guardar Cosecha en Inventario");
+bSaveC.type = "button"; bSaveC.className = "btn green";
+bSaveC.onclick = function() {
+var kg = parseFloat(iKg.value) || 0;
+if (kg <= 0) return alert("Ingresa los kilogramos cosechados.");
+b.harvestedKg = Number(((Number(b.harvestedKg) || 0) + kg).toFixed(2));
+if (typeof adjStock === "function") adjStock(sPr.value, kg, "Cosecha " + b.id + " (" + sOl.value + ")");
+st.harvestLogs.unshift({ date: iFecC.value || hoy, batchId: b.id, flush: sOl.value, productId: sPr.value, kg: kg });
+if (typeof saveState === "function") saveState();
+if (typeof render === "function") render();
+abrirModalEtapa(etapaId, b.id);
+};
+cardCos.appendChild(mkField("Fecha de Cosecha", iFecC));
+cardCos.appendChild(mkField("Oleada / Flush", sOl));
+cardCos.appendChild(mkField("Producto Comercial Destino", sPr));
+cardCos.appendChild(mkField("Peso Cosechado (kg)", iKg));
+cardCos.appendChild(bSaveC);
+formArea.appendChild(cardCos);
+}
+// En Incubacion o Fructificacion: Descarte de Bloques
+if (etapaId === "Incubación" || etapaId === "Fructificación / Cosecha") {
 var cardDisc = ce("div", "background:#fff5f5;border:1.5px solid #f5c6cb;border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:10px;");
 cardDisc.appendChild(ce("div", "font-weight:800;color:var(--red);font-size:0.9rem;", "Registrar Descarte de Bloques"));
 var iFecD = ce("input"); iFecD.type = "date"; iFecD.value = hoy;
 var iCantD = ce("input"); iCantD.type = "number"; iCantD.min = "1"; iCantD.placeholder = "N° bloques (ej. 2)";
 var sCausa = ce("select");
-["Contaminación Trichoderma (Moho verde)", "Contaminación bacteriana / fermentación", "Contaminación por insectos / ácaros", "Falla de colonización del micelio", "Daño físico de bolsa / sustrato", "Otra causa"].forEach(function(c) {
-var o = ce("option", null, c); o.value = c; sCausa.appendChild(o);
-});
+["Contaminación Trichoderma (Moho verde)", "Contaminación bacteriana / fermentación", "Contaminación por insectos / ácaros", "Falla de colonización del micelio", "Daño físico de bolsa / sustrato", "Otra causa"].forEach(function(c) { var o = ce("option", null, c); o.value = c; sCausa.appendChild(o); });
 var bSaveD = ce("button", "width:100%;padding:11px;border-radius:10px;font-size:0.92rem;", "Registrar Descarte");
 bSaveD.type = "button"; bSaveD.className = "btn red";
 bSaveD.onclick = function() {
 var cant = parseInt(iCantD.value, 10) || 0;
-if (cant <= 0 || cant > bAct) return alert("Cantidad inválida. Bloques activos disponibles: " + bAct);
+if (cant <= 0 || cant > bAct) return alert("Cantidad inválida. Bloques activos: " + bAct);
 b.discardedBlocks = (Number(b.discardedBlocks) || 0) + cant;
 st.discardLogs.unshift({ date: iFecD.value || hoy, batchId: b.id, stage: etapaId, blocksDiscarded: cant, cause: sCausa.value });
 if (typeof saveState === "function") saveState();
@@ -2745,7 +1862,7 @@ cardDisc.appendChild(mkField("Causa", sCausa));
 cardDisc.appendChild(bSaveD);
 formArea.appendChild(cardDisc);
 }
-// 3. SI ES SUSTRATO AGOTADO: FORMULARIO VERTICAL DE DESCARGA A COMPOSTAJE
+// En Sustrato Agotado: Descarga a Compostaje
 if (etapaId === "Finalizado / Sustrato Agotado") {
 var cardSub = ce("div", "background:#fdf6e9;border:1.5px solid #e5c78a;border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:10px;");
 cardSub.appendChild(ce("div", "font-weight:800;color:#7a5214;font-size:0.9rem;", "Descarga de Sustrato Agotado (kg)"));
@@ -2759,10 +1876,7 @@ bSaveS.onclick = function() {
 var kgR = parseFloat(iKgS.value) || 0;
 if (kgR <= 0) return alert("Ingresa el peso real en kg recuperado.");
 var blq = parseInt(iBlqS.value, 10) || bAct;
-var prodSub = st.products.find(function(p) {
-var n = (p.name || "").toLowerCase();
-return n.indexOf("sustrato agotado") !== -1 || n.indexOf("compostado") !== -1;
-});
+var prodSub = st.products.find(function(p) { var n = (p.name || "").toLowerCase(); return n.indexOf("sustrato agotado") !== -1 || n.indexOf("compostado") !== -1; });
 if (!prodSub) {
 prodSub = { id: "p-sub-agotado", name: "Sustrato Agotado / Compostado (kg)", detal: 1.5, mayor: 1.0, minMayor: 20, stock: 0, minStock: 10 };
 st.products.push(prodSub);
@@ -2782,17 +1896,16 @@ cardSub.appendChild(mkField("Observación / Destino", iObsS));
 cardSub.appendChild(bSaveS);
 formArea.appendChild(cardSub);
 }
-// 4. BOTÓN DE AVANCE A LA SIGUIENTE ETAPA
+// Boton de Avance Secuencial a la Siguiente Etapa
 if (meta.sig && meta.btnSig) {
 var bAvanzar = ce("button", "width:100%;padding:12px;border-radius:12px;font-size:0.94rem;font-weight:800;margin-top:4px;", meta.btnSig);
-bAvanzar.type = "button";
-bAvanzar.className = "btn";
-bAvanzar.style.background = meta.color;
+bAvanzar.type = "button"; bAvanzar.className = "btn"; bAvanzar.style.background = meta.color;
 bAvanzar.onclick = function() {
 if (!confirm("¿Confirmas avanzar el lote " + b.id + " a la etapa '" + meta.sig + "'?")) return;
 b.stage = meta.sig;
 if (!Array.isArray(b.stageHistory)) b.stageHistory = [];
 b.stageHistory.push({ date: hoy, from: etapaId, to: meta.sig });
+VISTA_ACTUAL = meta.sig;
 if (typeof saveState === "function") saveState();
 if (typeof render === "function") render();
 abrirModalEtapa(meta.sig, b.id);
@@ -2800,441 +1913,604 @@ abrirModalEtapa(meta.sig, b.id);
 formArea.appendChild(bAvanzar);
 }
 }
-selLote.addEventListener("change", renderContenidoLote);
-renderContenidoLote();
+selLote.addEventListener("change", renderModalBody);
+renderModalBody();
 }
-// Pie de cierre del modal
 var footer = ce("div", "padding:12px 16px;border-top:1px solid var(--border);background:var(--surface-alt);border-radius:0 0 18px 18px;");
 var bCerrarPie = ce("button", "width:100%;padding:10px;border-radius:10px;", "Listo / Cerrar Ventana");
-bCerrarPie.type = "button";
-bCerrarPie.className = "btn outline";
-bCerrarPie.onclick = cerrarModalEtapa;
+bCerrarPie.type = "button"; bCerrarPie.className = "btn outline"; bCerrarPie.onclick = cerrarModal;
 footer.appendChild(bCerrarPie);
-card.appendChild(body);
-card.appendChild(footer);
+card.appendChild(body); card.appendChild(footer);
 overlay.appendChild(card);
 document.body.appendChild(overlay);
 }
-// Vincular los 4 botones de etapa de Produccion para que abran la ventana modal movil
-function vincularBotonesModal() {
-var pipeBox = document.getElementById("suPipelineBox");
-if (!pipeBox || pipeBox.dataset.modalHooked === "1") return;
-pipeBox.dataset.modalHooked = "1";
-var botones = pipeBox.querySelectorAll("button");
-var mapaIds = ["Inoculación", "Incubación", "Fructificación / Cosecha", "Finalizado / Sustrato Agotado"];
-var idxBtn = 0;
-botones.forEach(function(btn) {
-var txt = btn.textContent || "";
-if (txt.indexOf("1. Inoculación") === 0 || txt.indexOf("2. Incubación") === 0 || txt.indexOf("3. Fructificación") === 0 || txt.indexOf("4. Sustrato Agotado") === 0) {
-var etapaAsignada = mapaIds[idxBtn] || "Inoculación";
-idxBtn++;
-var origClick = btn.onclick;
-btn.onclick = function(e) {
-if (typeof origClick === "function") origClick.call(btn, e);
-abrirModalEtapa(etapaAsignada, null);
-};
+// ===========================================================================
+// FICHA TECNICA EJECUTIVA EN TIEMPO REAL
+// ===========================================================================
+function renderFichaTecnica(container, lote, st) {
+var fR = lote.formulation || {}, cR = fR.calc || {};
+var bInit = Number(lote.blocks) || 0, bDisc = Number(lote.discardedBlocks) || 0, bAct = Math.max(0, bInit - bDisc);
+var pesoB = Number(lote.blockWeight) || (bInit > 0 ? Number((Number(lote.substrateKg || 0) / bInit).toFixed(2)) : 0);
+var sustInit = Number(lote.substrateKg) || Number((bInit * pesoB).toFixed(2));
+var sustAct = Number((bAct * pesoB).toFixed(2));
+var hum = Number(fR.humedadPct) || 65, pctBS = Number(fR.pctBS) || Number((100 - hum).toFixed(1));
+var aguaL = cR.aguaL !== undefined ? Number(cR.aguaL) : Number((sustInit * (hum / 100)).toFixed(2));
+var baseSeca = cR.baseSeca !== undefined ? Number(cR.baseSeca) : Number((sustInit - aguaL).toFixed(2));
+var itemsC = Array.isArray(fR.itemsC) ? fR.itemsC : [];
+var itemsN = Array.isArray(fR.itemsN) ? fR.itemsN : [];
+var sumC = 0; itemsC.forEach(function(x) { sumC += Number(x.kg) || 0; }); sumC = Number(sumC.toFixed(2));
+var sumN = 0; itemsN.forEach(function(x) { sumN += Number(x.kg) || 0; }); sumN = Number(sumN.toFixed(2));
+var denomBS = (sumC + sumN) > 0 ? (sumC + sumN) : (baseSeca > 0 ? baseSeca : 1);
+var pctC = cR.pctC !== undefined ? cR.pctC : Number(((sumC / denomBS) * 100).toFixed(1));
+var pctN = cR.pctN !== undefined ? cR.pctN : Number(((sumN / denomBS) * 100).toFixed(1));
+var kgMin = fR.kgMin !== undefined ? Number(fR.kgMin) : (Number(cR.kgMin) || 0);
+var kgCal = fR.kgCal !== undefined ? Number(fR.kgCal) : (Number(cR.kgCal) || 0);
+var pctMinSH = sustInit > 0 ? Number(((kgMin / sustInit) * 100).toFixed(2)) : 0;
+var pctCalSH = sustInit > 0 ? Number(((kgCal / sustInit) * 100).toFixed(2)) : 0;
+var cosKg = Number(lote.harvestedKg) || 0;
+var ebReal = sustAct > 0 ? ((cosKg / sustAct) * 100).toFixed(1) : "0.0";
+var kgPorBlq = bAct > 0 ? (cosKg / bAct).toFixed(2) : "0.00";
+var spentKg = Number(lote.spentSubstrateKg) || 0;
+var repBox = ce("div", "border:2px solid #3d2422;border-radius:10px;padding:18px;background:#fff;margin-bottom:16px;");
+repBox.className = "receipt-box";
+var topHead = ce("div", "display:flex;justify-content:space-between;align-items:center;gap:14px;border-bottom:3px solid #c89d54;padding-bottom:10px;margin-bottom:12px;");
+var brandWrap = ce("div", "display:flex;align-items:center;gap:12px;");
+var headerLogoImg = document.querySelector("#logoContainer img");
+var logoSrc = (headerLogoImg && headerLogoImg.src) ? headerLogoImg.src : (st.logoDataUrl || "");
+if (logoSrc) {
+var imgLogo = ce("img", "width:54px;height:54px;border-radius:50%;border:2px solid #c89d54;object-fit:cover;flex-shrink:0;");
+imgLogo.src = logoSrc; brandWrap.appendChild(imgLogo);
+} else {
+brandWrap.appendChild(ce("div", "width:52px;height:52px;border-radius:50%;border:2px solid #c89d54;background:#3d2422;color:#f6d99e;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:1rem;flex-shrink:0;", "SU"));
 }
+var leftBrand = ce("div");
+leftBrand.appendChild(ce("div", "font-size:1.18rem;font-weight:800;color:#3d2422;", "SETAS UMAMI"));
+leftBrand.appendChild(ce("div", "font-size:0.76rem;color:#6b5856;", "Maracay, Edo. Aragua, Venezuela • Ficha Integral de Lote y Trazabilidad"));
+brandWrap.appendChild(leftBrand);
+var rightDoc = ce("div", "text-align:right;flex-shrink:0;");
+rightDoc.appendChild(ce("div", "font-size:0.92rem;font-weight:800;color:#3d2422;white-space:nowrap;", "FICHA TÉCNICA DE LOTE"));
+rightDoc.appendChild(ce("div", "font-size:0.82rem;font-weight:700;color:#9a6f25;white-space:nowrap;margin-top:2px;", "LOTE: " + lote.id + "  |  Inicio: " + (lote.inoculatedAt || "")));
+topHead.appendChild(brandWrap); topHead.appendChild(rightDoc);
+repBox.appendChild(topHead);
+function infoCell(lbl, val, span2) {
+var d = ce("div", span2 ? "grid-column:span 2;" : "");
+d.appendChild(ce("div", "color:#6b5856;font-size:0.72rem;font-weight:600;", lbl));
+d.appendChild(ce("div", "color:#271918;font-weight:700;font-size:0.85rem;", val));
+return d;
+}
+var gridInfo = ce("div", "display:grid;grid-template-columns:repeat(4,1fr);gap:8px;background:#fdf7ea;border:1px solid #e7d4a8;border-radius:8px;padding:10px 12px;margin-bottom:12px;font-size:0.81rem;");
+gridInfo.appendChild(infoCell("Cepa / Especie", lote.strain || "Pleurotus ostreatus", true));
+gridInfo.appendChild(infoCell("Etapa Actual", normEtapa(lote.stage), false));
+gridInfo.appendChild(infoCell("Bloques (Activos / Init)", bAct + " / " + bInit + " blq (" + pesoB + " kg/u)", false));
+gridInfo.appendChild(infoCell("Sustrato Húmedo (Init / Act)", sustInit + " / " + sustAct + " kg", false));
+gridInfo.appendChild(infoCell("Humedad / Agua", hum + "% (" + aguaL + " Litros)", false));
+gridInfo.appendChild(infoCell("Base Seca (" + pctBS + "%)", (sumC + sumN).toFixed(2) + " kg (C:" + pctC + "% / N:" + pctN + "%)", false));
+gridInfo.appendChild(infoCell("pH del Sustrato", (fR.phFinal !== undefined && fR.phFinal !== "") ? String(fR.phFinal) : "No registrado", false));
+repBox.appendChild(gridInfo);
+repBox.appendChild(ce("div", "font-weight:800;font-size:0.86rem;color:#3d2422;margin:8px 0 4px;", "I. FORMULACIÓN BIOTECNOLÓGICA DEL SUSTRATO"));
+var tbl = ce("table", "width:100%;border-collapse:collapse;font-size:0.81rem;margin-bottom:12px;");
+var thead = ce("thead"), trh = ce("tr");
+["Categoría", "Material / Insumo", "Cantidad Pesada", "Proporción / Base de Cálculo"].forEach(function(hTxt) {
+trh.appendChild(ce("th", "background:#f3ebe4;color:#3d2422;border:1px solid #dfd1c8;padding:5px 8px;text-align:left;", hTxt));
 });
+thead.appendChild(trh); tbl.appendChild(thead);
+var tbody = ce("tbody");
+function addRow(cat, mat, cant, prop, bgRow) {
+var tr = ce("tr", bgRow ? "background:" + bgRow + ";" : "");
+tr.appendChild(ce("td", "border:1px solid #dfd1c8;padding:5px 8px;font-weight:600;", cat));
+tr.appendChild(ce("td", "border:1px solid #dfd1c8;padding:5px 8px;", mat));
+tr.appendChild(ce("td", "border:1px solid #dfd1c8;padding:5px 8px;font-weight:700;", cant));
+tr.appendChild(ce("td", "border:1px solid #dfd1c8;padding:5px 8px;", prop));
+tbody.appendChild(tr);
 }
-setInterval(vincularBotonesModal, 260);
-})();rn</script>rn<script>
-(function(){
-  if (window.__suFichaLiveV3) return;
-  window.__suFichaLiveV3 = true;
-
-  function ce(tag, css, txt) {
-    var el = document.createElement(tag);
-    if (css) el.style.cssText = css;
-    if (txt !== undefined && txt !== null) el.textContent = String(txt);
-    return el;
-  }
-
-  function construirFichaEnVivo(repBox, loteEncontrado, closeHandler, panelRef) {
-    var st = (typeof state !== "undefined" && state) ? state : {};
-    var fR = loteEncontrado.formulation || {};
-    var cR = fR.calc || {};
-
-    var bloquesInit = Number(loteEncontrado.blocks) || 0;
-    var bloquesDisc = Number(loteEncontrado.discardedBlocks) || 0;
-    var bloquesAct = Math.max(0, bloquesInit - bloquesDisc);
-    var pesoB = Number(loteEncontrado.blockWeight) || (bloquesInit > 0 ? Number((Number(loteEncontrado.substrateKg || 0) / bloquesInit).toFixed(2)) : 0);
-    var sustHumInit = Number(loteEncontrado.substrateKg) || Number((bloquesInit * pesoB).toFixed(2));
-    var sustHumAct = Number((bloquesAct * pesoB).toFixed(2));
-
-    var hum = Number(fR.humedadPct) || 65;
-    var pctBS = Number(fR.pctBS) || Number((100 - hum).toFixed(1));
-    var aguaL = cR.aguaL !== undefined ? Number(cR.aguaL) : Number((sustHumInit * (hum / 100)).toFixed(2));
-    var baseSeca = cR.baseSeca !== undefined ? Number(cR.baseSeca) : Number((sustHumInit - aguaL).toFixed(2));
-
-    var itemsC = Array.isArray(fR.itemsC) ? fR.itemsC : [];
-    var itemsN = Array.isArray(fR.itemsN) ? fR.itemsN : [];
-    var sumC = 0; itemsC.forEach(function(x) { sumC += Number(x.kg) || 0; }); sumC = Number(sumC.toFixed(2));
-    var sumN = 0; itemsN.forEach(function(x) { sumN += Number(x.kg) || 0; }); sumN = Number(sumN.toFixed(2));
-    var denomBS = (sumC + sumN) > 0 ? (sumC + sumN) : (baseSeca > 0 ? baseSeca : 1);
-
-    var pctC = cR.pctC !== undefined ? cR.pctC : Number(((sumC / denomBS) * 100).toFixed(1));
-    var pctN = cR.pctN !== undefined ? cR.pctN : Number(((sumN / denomBS) * 100).toFixed(1));
-
-    var kgMin = fR.kgMin !== undefined ? Number(fR.kgMin) : (Number(cR.kgMin) || 0);
-    var kgCal = fR.kgCal !== undefined ? Number(fR.kgCal) : (Number(cR.kgCal) || 0);
-    var pctMinSH = sustHumInit > 0 ? Number(((kgMin / sustHumInit) * 100).toFixed(2)) : 0;
-    var pctCalSH = sustHumInit > 0 ? Number(((kgCal / sustHumInit) * 100).toFixed(2)) : 0;
-
-    var cosKg = Number(loteEncontrado.harvestedKg) || 0;
-    var ebReal = sustHumAct > 0 ? ((cosKg / sustHumAct) * 100).toFixed(1) : "0.0";
-    var kgPorBlq = bloquesAct > 0 ? (cosKg / bloquesAct).toFixed(2) : "0.00";
-    var spentKg = Number(loteEncontrado.spentSubstrateKg) || 0;
-
-    var logsDesc = (Array.isArray(st.discardLogs) ? st.discardLogs : []).filter(function(x) { return x.batchId === loteEncontrado.id; });
-    var logsCos = (Array.isArray(st.harvestLogs) ? st.harvestLogs : []).filter(function(x) { return x.batchId === loteEncontrado.id; });
-    var logsSpent = (Array.isArray(st.spentLogs) ? st.spentLogs : []).filter(function(x) { return x.batchId === loteEncontrado.id; });
-    var histEtapas = Array.isArray(loteEncontrado.stageHistory) ? loteEncontrado.stageHistory : [];
-
-    repBox.innerHTML = "";
-    repBox.style.cssText = "border:2px solid #3d2422;border-radius:10px;padding:18px;background:#fff;margin-bottom:16px;box-shadow:0 4px 12px rgba(0,0,0,0.06);";
-
-    // 1. Membrete Corporativo con Logo Circular y Fecha en una linea
-    var topHead = ce("div", "display:flex;justify-content:space-between;align-items:center;gap:14px;border-bottom:3px solid #c89d54;padding-bottom:10px;margin-bottom:12px;");
-    var brandWrap = ce("div", "display:flex;align-items:center;gap:12px;");
-
-    var headerLogoImg = document.querySelector("#logoContainer img");
-    var logoSrc = (headerLogoImg && headerLogoImg.src) ? headerLogoImg.src : (st.logoDataUrl || "");
-    if (logoSrc) {
-      var imgLogo = ce("img", "width:54px;height:54px;border-radius:50%;border:2px solid #c89d54;object-fit:cover;flex-shrink:0;");
-      imgLogo.src = logoSrc;
-      brandWrap.appendChild(imgLogo);
-    } else {
-      brandWrap.appendChild(ce("div", "width:52px;height:52px;border-radius:50%;border:2px solid #c89d54;background:#3d2422;color:#f6d99e;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:1rem;flex-shrink:0;", "SU"));
-    }
-
-    var leftBrand = ce("div");
-    leftBrand.appendChild(ce("div", "font-size:1.18rem;font-weight:800;color:#3d2422;letter-spacing:0.5px;", "SETAS UMAMI"));
-    leftBrand.appendChild(ce("div", "font-size:0.76rem;color:#6b5856;", "Maracay, Edo. Aragua, Venezuela • Ficha Integral de Lote y Trazabilidad"));
-    brandWrap.appendChild(leftBrand);
-
-    var rightDoc = ce("div", "text-align:right;flex-shrink:0;");
-    rightDoc.appendChild(ce("div", "font-size:0.92rem;font-weight:800;color:#3d2422;white-space:nowrap;", "FICHA TÉCNICA DE LOTE"));
-    rightDoc.appendChild(ce("div", "font-size:0.82rem;font-weight:700;color:#9a6f25;white-space:nowrap;margin-top:2px;", "LOTE: " + loteEncontrado.id + "  |  Inicio: " + (loteEncontrado.inoculatedAt || "")));
-    topHead.appendChild(brandWrap);
-    topHead.appendChild(rightDoc);
-    repBox.appendChild(topHead);
-
-    // 2. Cuadro de Parametros Maestros y Estado Actual
-    var gridInfo = ce("div", "display:grid;grid-template-columns:repeat(4,1fr);gap:8px;background:#fdf7ea;border:1px solid #e7d4a8;border-radius:8px;padding:10px 12px;margin-bottom:12px;font-size:0.81rem;");
-    function infoCell(lbl, val, span2) {
-      var d = ce("div", span2 ? "grid-column:span 2;" : "");
-      d.appendChild(ce("div", "color:#6b5856;font-size:0.72rem;font-weight:600;", lbl));
-      d.appendChild(ce("div", "color:#271918;font-weight:700;font-size:0.85rem;", val));
-      return d;
-    }
-    gridInfo.appendChild(infoCell("Cepa / Especie", loteEncontrado.strain || "Pleurotus ostreatus", true));
-    gridInfo.appendChild(infoCell("Etapa Actual", loteEncontrado.stage || "Inoculación", false));
-    gridInfo.appendChild(infoCell("Bloques (Activos / Init)", bloquesAct + " / " + bloquesInit + " blq (" + pesoB + " kg/u)", false));
-    gridInfo.appendChild(infoCell("Sustrato Húmedo (Init / Act)", sustHumInit + " / " + sustHumAct + " kg", false));
-    gridInfo.appendChild(infoCell("Humedad / Agua", hum + "% (" + aguaL + " Litros)", false));
-    gridInfo.appendChild(infoCell("Base Seca (" + pctBS + "%)", (sumC + sumN).toFixed(2) + " kg (C:" + pctC + "% / N:" + pctN + "%)", false));
-    gridInfo.appendChild(infoCell("pH del Sustrato", (fR.phFinal !== undefined && fR.phFinal !== "") ? String(fR.phFinal) : "No registrado", false));
-    repBox.appendChild(gridInfo);
-
-    // 3. Seccion A: Formulacion del Sustrato
-    repBox.appendChild(ce("div", "font-weight:800;font-size:0.86rem;color:#3d2422;margin:8px 0 4px;", "I. FORMULACIÓN BIOTECNOLÓGICA DEL SUSTRATO"));
-    var tbl = ce("table", "width:100%;border-collapse:collapse;font-size:0.81rem;margin-bottom:12px;");
-    var thead = ce("thead"), trh = ce("tr");
-    ["Categoría", "Material / Insumo", "Cantidad Pesada", "Proporción / Base de Cálculo"].forEach(function(hTxt) {
-      trh.appendChild(ce("th", "background:#f3ebe4;color:#3d2422;border:1px solid #dfd1c8;padding:5px 8px;text-align:left;", hTxt));
-    });
-    thead.appendChild(trh); tbl.appendChild(thead);
-
-    var tbody = ce("tbody");
-    function addRow(cat, mat, cant, prop, bgRow) {
-      var tr = ce("tr", bgRow ? "background:" + bgRow + ";" : "");
-      tr.appendChild(ce("td", "border:1px solid #dfd1c8;padding:5px 8px;font-weight:600;", cat));
-      tr.appendChild(ce("td", "border:1px solid #dfd1c8;padding:5px 8px;", mat));
-      tr.appendChild(ce("td", "border:1px solid #dfd1c8;padding:5px 8px;font-weight:700;", cant));
-      tr.appendChild(ce("td", "border:1px solid #dfd1c8;padding:5px 8px;", prop));
-      tbody.appendChild(tr);
-    }
-
-    if (itemsC.length > 0) {
-      itemsC.forEach(function(it) {
-        var pBS = ((Number(it.kg) / denomBS) * 100).toFixed(1);
-        addRow("Fuente de Carbono (C)", it.mat, it.kg + " kg", pBS + "% de Base Seca", "#fdfaf6");
-      });
-    } else {
-      addRow("Fuente de Carbono (C)", "Formulación estándar", sumC + " kg", pctC + "% de Base Seca", "#fdfaf6");
-    }
-
-    if (itemsN.length > 0) {
-      itemsN.forEach(function(it) {
-        var pBS = ((Number(it.kg) / denomBS) * 100).toFixed(1);
-        addRow("Fuente de Nitrógeno (N)", it.mat, it.kg + " kg", pBS + "% de Base Seca", "#f4faf5");
-      });
-    } else {
-      addRow("Fuente de Nitrógeno (N)", "Formulación estándar", sumN + " kg", pctN + "% de Base Seca", "#f4faf5");
-    }
-
-    addRow("Mineral", fR.minMat || "Cáscara de huevo molida", kgMin + " kg", pctMinSH + "% del Sustrato Húmedo", "#f2f7fa");
-    addRow("Regulador de pH (Cal)", fR.calMat || "Cal agrícola (Dolomita)", kgCal + " kg", pctCalSH + "% del Sustrato Húmedo", "#f2f7fa");
-    addRow("Hidratación", "Agua limpia", aguaL + " Litros", hum + "% Humedad Objetivo", "#ffffff");
-tbl.appendChild(tbody);
-repBox.appendChild(tbl);
-// 4. Seccion B: Evolucion por Etapas, Descartes y Rendimiento en Tiempo Real
+if (itemsC.length > 0) itemsC.forEach(function(it) { addRow("Fuente de Carbono (C)", it.mat, it.kg + " kg", ((Number(it.kg) / denomBS) * 100).toFixed(1) + "% de Base Seca", "#fdfaf6"); });
+else addRow("Fuente de Carbono (C)", "Formulación estándar", sumC + " kg", pctC + "% de Base Seca", "#fdfaf6");
+if (itemsN.length > 0) itemsN.forEach(function(it) { addRow("Fuente de Nitrógeno (N)", it.mat, it.kg + " kg", ((Number(it.kg) / denomBS) * 100).toFixed(1) + "% de Base Seca", "#f4faf5"); });
+else addRow("Fuente de Nitrógeno (N)", "Formulación estándar", sumN + " kg", pctN + "% de Base Seca", "#f4faf5");
+addRow("Mineral", fR.minMat || "Cáscara de huevo molida", kgMin + " kg", pctMinSH + "% del Sustrato Húmedo", "#f2f7fa");
+addRow("Regulador de pH (Cal)", fR.calMat || "Cal agrícola (Dolomita)", kgCal + " kg", pctCalSH + "% del Sustrato Húmedo", "#f2f7fa");
+addRow("Hidratación", "Agua limpia", aguaL + " Litros", hum + "% Humedad Objetivo", "#ffffff");
+tbl.appendChild(tbody); repBox.appendChild(tbl);
 repBox.appendChild(ce("div", "font-weight:800;font-size:0.86rem;color:#3d2422;margin:10px 0 6px;", "II. SEGUIMIENTO OPERATIVO POR ETAPAS, DESCARTES Y RENDIMIENTO REAL"));
 var kpiEvo = ce("div", "display:grid;grid-template-columns:repeat(4,1fr);gap:8px;background:#f4faf5;border:1px solid #b7d9ba;border-radius:8px;padding:9px 12px;margin-bottom:10px;font-size:0.81rem;");
-kpiEvo.appendChild(infoCell("Bloques Descartados", bloquesDisc + " blq (" + (bloquesInit > 0 ? ((bloquesDisc / bloquesInit) * 100).toFixed(1) : "0") + "% pérdida)", false));
+kpiEvo.appendChild(infoCell("Bloques Descartados", bDisc + " blq (" + (bInit > 0 ? ((bDisc / bInit) * 100).toFixed(1) : "0") + "% pérdida)", false));
 kpiEvo.appendChild(infoCell("Cosecha Total Acumulada", cosKg + " kg", false));
 kpiEvo.appendChild(infoCell("Eficiencia Biológica Real", ebReal + "% EB (sobre sano)", false));
 kpiEvo.appendChild(infoCell("Rendimiento / Sustrato Agot.", kgPorBlq + " kg/blq • " + spentKg + " kg agot.", false));
 repBox.appendChild(kpiEvo);
-// Historial de transiciones de etapa
-var cronoTxt = "Inicio Inoculación (" + (loteEncontrado.inoculatedAt || "-") + ")";
-if (histEtapas.length > 0) {
-cronoTxt += " → " + histEtapas.map(function(h) { return h.to + " (" + h.date + ")"; }).join(" → ");
-} else if (loteEncontrado.stage && loteEncontrado.stage !== "Inoculación") {
-cronoTxt += " → Etapa actual: " + loteEncontrado.stage;
-}
+var histEtapas = Array.isArray(lote.stageHistory) ? lote.stageHistory : [];
+var cronoTxt = "Inicio Inoculación (" + (lote.inoculatedAt || "-") + ")";
+if (histEtapas.length > 0) cronoTxt += " → " + histEtapas.map(function(h) { return h.to + " (" + h.date + ")"; }).join(" → ");
+else if (normEtapa(lote.stage) !== "Inoculación") cronoTxt += " → Etapa actual: " + normEtapa(lote.stage);
 repBox.appendChild(ce("div", "background:#f3ebe4;padding:7px 10px;border-radius:6px;font-size:0.8rem;margin-bottom:8px;color:#271918;", "Cronología de Etapas: " + cronoTxt));
-// Detalle de Descartes si existen
-if (logsDesc.length > 0) {
-var detD = logsDesc.map(function(d) { return d.date + " [" + d.stage + "]: -" + d.blocksDiscarded + " blq (" + d.cause + ")"; }).join(" | ");
-repBox.appendChild(ce("div", "background:#fff5f5;border:1px solid #f5c6cb;padding:7px 10px;border-radius:6px;font-size:0.8rem;margin-bottom:8px;color:#8b1e1e;", "Descartes Registrados: " + detD));
-}
-// Detalle de Cosechas por Oleada si existen
-if (logsCos.length > 0) {
-var detC = logsCos.map(function(c) { return c.date + " (" + c.flush + "): +" + c.kg + " kg"; }).join(" | ");
-repBox.appendChild(ce("div", "background:#eef8ef;border:1px solid #b7d9ba;padding:7px 10px;border-radius:6px;font-size:0.8rem;margin-bottom:8px;color:#1f5c24;", "Cosechas por Oleada: " + detC));
-}
-// Detalle de Sustrato Agotado si existe
-if (logsSpent.length > 0) {
-var detS = logsSpent.map(function(s) { return s.date + ": " + s.kg + " kg (" + s.blocks + " blq - " + s.notes + ")"; }).join(" | ");
-repBox.appendChild(ce("div", "background:#fdf6e9;border:1px solid #e5c78a;padding:7px 10px;border-radius:6px;font-size:0.8rem;margin-bottom:8px;color:#7a5214;", "Descarga Sustrato Agotado (Compostaje): " + detS));
-}
-// 5. Firmas y Lema Institucional
+var logsDesc = (Array.isArray(st.discardLogs) ? st.discardLogs : []).filter(function(x) { return x.batchId === lote.id; });
+if (logsDesc.length > 0) repBox.appendChild(ce("div", "background:#fff5f5;border:1px solid #f5c6cb;padding:7px 10px;border-radius:6px;font-size:0.8rem;margin-bottom:8px;color:#8b1e1e;", "Descartes Registrados: " + logsDesc.map(function(d) { return d.date + " [" + d.stage + "]: -" + d.blocksDiscarded + " blq (" + d.cause + ")"; }).join(" | ")));
+var logsCos = (Array.isArray(st.harvestLogs) ? st.harvestLogs : []).filter(function(x) { return x.batchId === lote.id; });
+if (logsCos.length > 0) repBox.appendChild(ce("div", "background:#eef8ef;border:1px solid #b7d9ba;padding:7px 10px;border-radius:6px;font-size:0.8rem;margin-bottom:8px;color:#1f5c24;", "Cosechas por Oleada: " + logsCos.map(function(c) { return c.date + " (" + c.flush + "): +" + c.kg + " kg"; }).join(" | ")));
+var logsSpent = (Array.isArray(st.spentLogs) ? st.spentLogs : []).filter(function(x) { return x.batchId === lote.id; });
+if (logsSpent.length > 0) repBox.appendChild(ce("div", "background:#fdf6e9;border:1px solid #e5c78a;padding:7px 10px;border-radius:6px;font-size:0.8rem;margin-bottom:8px;color:#7a5214;", "Descarga Sustrato Agotado: " + logsSpent.map(function(s) { return s.date + ": " + s.kg + " kg (" + s.blocks + " blq - " + s.notes + ")"; }).join(" | ")));
 var signRow = ce("div", "display:flex;justify-content:space-between;align-items:flex-end;margin-top:20px;padding-top:10px;border-top:1px dashed #dfd1c8;font-size:0.78rem;color:#6b5856;");
 signRow.appendChild(ce("div", null, "Responsable de Cultivo / Biotecnología: _______________________"));
 signRow.appendChild(ce("div", null, "Control de Calidad y Cosecha: _______________________"));
 repBox.appendChild(signRow);
 repBox.appendChild(ce("div", "border-top:2px solid #c89d54;margin-top:12px;padding-top:8px;text-align:center;font-style:italic;font-weight:700;color:#3d2422;font-size:0.84rem;", "«Procesos Agroproductivos y Biotecnológicos para Setas de Elite»"));
-// 6. Botones de Accion
-var btnRow = ce("div", "margin-top:12px;display:flex;gap:8px;");
-btnRow.className = "no-print";
-var bPrint = ce("button", null, "Imprimir Ficha Técnica Actualizada");
-bPrint.type = "button"; bPrint.className = "btn gold sm";
+var btnRow = ce("div", "margin-top:12px;display:flex;gap:8px;"); btnRow.className = "no-print";
+var bPrint = ce("button", null, "Imprimir Ficha Técnica"); bPrint.type = "button"; bPrint.className = "btn gold sm";
 bPrint.onclick = function() {
-var pHost = panelRef || repBox.parentElement;
-var hermanos = pHost ? Array.from(pHost.children) : [];
+var hermanos = Array.from(container.children);
 hermanos.forEach(function(elH) { if (elH !== repBox) elH.classList.add("print-only-hide"); });
 window.print();
-setTimeout(function() {
-hermanos.forEach(function(elH) { elH.classList.remove("print-only-hide"); });
-}, 500);
+setTimeout(function() { hermanos.forEach(function(elH) { elH.classList.remove("print-only-hide"); }); }, 500);
 };
-var bClose = ce("button", null, "Cerrar Ficha");
-bClose.type = "button"; bClose.className = "btn outline sm";
-bClose.onclick = closeHandler;
-btnRow.appendChild(bPrint);
-btnRow.appendChild(bClose);
+var bClose = ce("button", null, "Cerrar Ficha"); bClose.type = "button"; bClose.className = "btn outline sm";
+bClose.onclick = function() { LOTE_FICHA_IDX = null; if (typeof render === "function") render(); };
+btnRow.appendChild(bPrint); btnRow.appendChild(bClose);
 repBox.appendChild(btnRow);
+container.appendChild(repBox);
 }
-function actualizarFichaEnPantalla() {
+// ===========================================================================
+// FORMULADOR DE 3 CUADROS (CARBONO | NITROGENO | MINERALES, CAL, AGUA Y pH)
+// ===========================================================================
+function renderFormuladorLote(container, st) {
+var ed = (LOTE_EDIT_IDX !== null && st.batches[LOTE_EDIT_IDX]) ? st.batches[LOTE_EDIT_IDX] : null;
+var curKey = PRESET_CARGADO ? ("PRESET_" + PRESET_CARGADO.id) : (ed ? ed.id : "NEW");
+if (DRAFT_KEY !== curKey) {
+DRAFT_KEY = curKey;
+if (PRESET_CARGADO) {
+draftC = JSON.parse(JSON.stringify(PRESET_CARGADO.itemsC || []));
+draftN = JSON.parse(JSON.stringify(PRESET_CARGADO.itemsN || []));
+} else if (ed && ed.formulation && Array.isArray(ed.formulation.itemsC)) {
+draftC = JSON.parse(JSON.stringify(ed.formulation.itemsC));
+draftN = JSON.parse(JSON.stringify(ed.formulation.itemsN || []));
+} else {
+draftC = [];
+draftN = [];
+}
+}
+var fm = PRESET_CARGADO ? PRESET_CARGADO : ((ed && ed.formulation) ? ed.formulation : {
+humedadPct: "", minMat: "Cáscara de huevo molida", kgMin: "",
+calMat: "Cal agrícola (Dolomita)", kgCal: "", phFinal: ""
+});
+var formWrap = ce("div", "background:#fff;border:1.5px solid var(--gold);border-radius:10px;padding:14px;margin-bottom:14px;");
+formWrap.appendChild(ce("div", "font-weight:800;font-size:0.98rem;color:var(--primary);margin-bottom:10px;", ed ? ("Editando Formulación del Lote: " + ed.id) : "Formulación Biotecnológica de Nuevo Lote (Inicia automáticamente en Inoculación)"));
+// Banco de Formulas Guardadas
+var barPreset = ce("div", "background:var(--surface-alt);border:1px solid var(--border);border-radius:8px;padding:8px 12px;margin-bottom:12px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;");
+barPreset.appendChild(ce("strong", "font-size:0.83rem;color:var(--primary);", "Banco de Fórmulas:"));
+var selPreset = ce("select", "min-width:210px;");
+if (st.savedFormulas.length === 0) {
+var oE = ce("option", null, "— Sin fórmulas guardadas —"); oE.value = ""; selPreset.appendChild(oE);
+} else {
+st.savedFormulas.forEach(function(pf, i) {
+var o = ce("option", null, pf.name + " [" + pf.strain + "]"); o.value = String(i);
+if (PRESET_CARGADO && PRESET_CARGADO.id === pf.id) o.selected = true;
+selPreset.appendChild(o);
+});
+}
+var bLoadP = ce("button", null, "Cargar Fórmula"); bLoadP.type = "button"; bLoadP.className = "btn gold sm";
+bLoadP.onclick = function() {
+if (st.savedFormulas.length === 0 || selPreset.value === "") return alert("No hay fórmulas guardadas.");
+var idxP = parseInt(selPreset.value, 10);
+if (st.savedFormulas[idxP]) { PRESET_CARGADO = JSON.parse(JSON.stringify(st.savedFormulas[idxP])); LOTE_EDIT_IDX = null; if (typeof render === "function") render(); }
+};
+var bDelP = ce("button", null, "Borrar Fórmula"); bDelP.type = "button"; bDelP.className = "btn red sm";
+bDelP.onclick = function() {
+if (st.savedFormulas.length === 0 || selPreset.value === "") return;
+var idxP = parseInt(selPreset.value, 10);
+if (st.savedFormulas[idxP] && confirm("¿Eliminar fórmula '" + st.savedFormulas[idxP].name + "'?")) {
+st.savedFormulas.splice(idxP, 1); PRESET_CARGADO = null;
+if (typeof saveState === "function") saveState();
+if (typeof render === "function") render();
+}
+};
+barPreset.appendChild(selPreset); barPreset.appendChild(bLoadP); barPreset.appendChild(bDelP);
+formWrap.appendChild(barPreset);
+// Fila Maestra Superior (Selector de Codigo Lote + Cepa + Bloques + Peso + % Humedad Maestra)
+var rTop = ce("div"); rTop.className = "form-row";
+var nuevoCodigo = genCode(st.batches);
+var selCodigoLote = ce("select", "min-width:185px;font-weight:700;border:1.5px solid var(--primary);background:#fff;");
+var oNewCode = ce("option", null, "+ Nuevo (" + nuevoCodigo + ")"); oNewCode.value = "NEW";
+if (!ed) oNewCode.selected = true;
+selCodigoLote.appendChild(oNewCode);
+st.batches.forEach(function(b, idx) {
+var o = ce("option", null, b.id + " — " + normEtapa(b.stage)); o.value = String(idx);
+if (ed && ed.id === b.id) o.selected = true;
+selCodigoLote.appendChild(o);
+});
+selCodigoLote.addEventListener("change", function() {
+if (selCodigoLote.value === "NEW") {
+LOTE_EDIT_IDX = null; PRESET_CARGADO = null; DRAFT_KEY = "RESET";
+} else {
+LOTE_EDIT_IDX = parseInt(selCodigoLote.value, 10);
+LOTE_FICHA_IDX = LOTE_EDIT_IDX;
+PRESET_CARGADO = null;
+}
+if (typeof render === "function") render();
+});
+var sCepa = ce("select");
+function fillStrains(sel) {
+sCepa.innerHTML = "";
+st.strains.forEach(function(c) { var o = ce("option", null, c); o.value = c; sCepa.appendChild(o); });
+var oN = ce("option", null, "+ Nueva cepa..."); oN.value = "NEW"; sCepa.appendChild(oN);
+if (sel && st.strains.indexOf(sel) !== -1) sCepa.value = sel;
+}
+fillStrains(PRESET_CARGADO ? PRESET_CARGADO.strain : (ed ? ed.strain : st.strains[0]));
+sCepa.addEventListener("change", function() {
+if (sCepa.value === "NEW") {
+var nw = prompt("Nombre científico y común de la cepa:");
+if (nw && nw.trim()) { if (st.strains.indexOf(nw.trim()) === -1) st.strains.push(nw.trim()); fillStrains(nw.trim()); if (typeof saveState === "function") saveState(); }
+else fillStrains(st.strains[0]);
+}
+});
+var iBloques = nIn(PRESET_CARGADO ? (PRESET_CARGADO.blocks || "") : (ed ? (ed.blocks || "") : ""), 68, "1");
+var iPesoB = nIn(PRESET_CARGADO ? (PRESET_CARGADO.blockWeight || "") : (ed ? (ed.blockWeight || "") : ""), 74, "0.1");
+var iSustHum = nIn(0, 88, "0.1"); iSustHum.readOnly = true; iSustHum.style.background = "var(--surface-alt)"; iSustHum.style.fontWeight = "700";
+var iHum = nIn(fm.humedadPct !== undefined ? fm.humedadPct : "", 72, "0.5"); iHum.style.borderColor = "var(--primary)"; iHum.style.fontWeight = "700";
+var iPctBS = nIn(0, 74, "0.1"); iPctBS.readOnly = true; iPctBS.style.background = "var(--surface-alt)"; iPctBS.style.fontWeight = "700";
+var iMaxBSKg = nIn(0, 86, "0.1"); iMaxBSKg.readOnly = true; iMaxBSKg.style.background = "var(--gold-soft)"; iMaxBSKg.style.fontWeight = "700";
+rTop.appendChild(mkL("Código Lote", selCodigoLote));
+rTop.appendChild(mkL("Cepa / Especie", sCepa));
+rTop.appendChild(mkL("N° Bloques", iBloques));
+rTop.appendChild(mkL("Peso Bloque (kg)", iPesoB));
+rTop.appendChild(mkL("Sustrato Húmedo", iSustHum));
+rTop.appendChild(mkL("% Humedad (Maestra)", iHum));
+rTop.appendChild(mkL("% Base Seca", iPctBS));
+rTop.appendChild(mkL("Límite Base Seca (kg)", iMaxBSKg));
+formWrap.appendChild(rTop);
+var barCupo = ce("div", "padding:9px 14px;border-radius:8px;font-size:0.84rem;font-weight:700;margin-bottom:12px;border:1.5px solid;");
+formWrap.appendChild(barCupo);
+function getLimites() {
+var nb = Number(iBloques.value) || 0;
+var pb = Number(iPesoB.value) || 0;
+var sustHum = Number((nb * pb).toFixed(2));
+var hum = iHum.value === "" ? 0 : Math.min(95, Math.max(0, Number(iHum.value) || 0));
+var pctBS = iHum.value === "" ? 0 : Number((100 - hum).toFixed(2));
+var maxBSKg = Number((sustHum * (pctBS / 100)).toFixed(2));
+var aguaL = Number((sustHum - maxBSKg).toFixed(2));
+var sumC = 0; draftC.forEach(function(x) { sumC += Number(x.kg) || 0; }); sumC = Number(sumC.toFixed(2));
+var sumN = 0; draftN.forEach(function(x) { sumN += Number(x.kg) || 0; }); sumN = Number(sumN.toFixed(2));
+var usadoBS = Number((sumC + sumN).toFixed(2));
+var restanteBS = Number((maxBSKg - usadoBS).toFixed(2));
+return { sustHum: sustHum, hum: hum, pctBS: pctBS, maxBSKg: maxBSKg, aguaL: aguaL, sumC: sumC, sumN: sumN, usadoBS: usadoBS, restanteBS: restanteBS };
+}
+// 3 Cuadros de Dialogo en Columnas Diferenciadas por Color
+var grid3 = ce("div", "display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px;margin-bottom:12px;");
+function makeColCard(title, bg, bdr, titleColor) {
+var c = ce("div", "background:" + bg + ";border:1.5px solid " + bdr + ";border-radius:10px;padding:12px;");
+c.appendChild(ce("div", "font-weight:700;color:" + titleColor + ";border-bottom:1px solid " + bdr + ";padding-bottom:5px;margin-bottom:8px;font-size:0.9rem;", title));
+return c;
+}
+// Cuadro 1: Carbono
+var colC = makeColCard("1. Fuentes de Carbono (kg)", "#fdf6e9", "#e5c78a", "#7a5214");
+var selMatC = ce("select", "max-width:155px;");
+MAT_CARBONO.forEach(function(m) { var o = ce("option", null, m); o.value = m; selMatC.appendChild(o); });
+var inpKgC = nIn("", 68, "0.1");
+var btnAddC = ce("button", null, "+ Agregar"); btnAddC.type = "button"; btnAddC.className = "btn gold sm";
+btnAddC.onclick = function() {
+var lim = getLimites();
+var k = parseFloat(inpKgC.value) || 0;
+if (k <= 0) return alert("Ingresa una cantidad válida en kg.");
+if (lim.maxBSKg > 0 && k > lim.restanteBS + 0.001) return alert("Excedes el límite de Base Seca (" + lim.maxBSKg + " kg). Disponible: " + Math.max(0, lim.restanteBS) + " kg.");
+var m = selMatC.value;
+if (m.indexOf("Otro") === 0) { var custom = prompt("Nombre del material de Carbono:"); if (!custom || !custom.trim()) return; m = custom.trim(); }
+draftC.push({ mat: m, kg: k }); inpKgC.value = ""; recalcAll();
+};
+var rowAddC = ce("div"); rowAddC.className = "form-row";
+rowAddC.appendChild(mkL("Material", selMatC)); rowAddC.appendChild(mkL("Cant. (kg)", inpKgC)); rowAddC.appendChild(btnAddC);
+colC.appendChild(rowAddC);
+var listCBox = ce("div"); colC.appendChild(listCBox);
+// Cuadro 2: Nitrogeno
+var colN = makeColCard("2. Fuentes de Nitrógeno (kg)", "#eef6ef", "#b7d9ba", "#1f5c24");
+var selMatN = ce("select", "max-width:155px;");
+MAT_NITROGENO.forEach(function(m) { var o = ce("option", null, m); o.value = m; selMatN.appendChild(o); });
+var inpKgN = nIn("", 68, "0.1");
+var btnAddN = ce("button", null, "+ Agregar"); btnAddN.type = "button"; btnAddN.className = "btn green sm";
+btnAddN.onclick = function() {
+var lim = getLimites();
+var k = parseFloat(inpKgN.value) || 0;
+if (k <= 0) return alert("Ingresa una cantidad válida en kg.");
+if (lim.maxBSKg > 0 && k > lim.restanteBS + 0.001) return alert("Excedes el límite de Base Seca (" + lim.maxBSKg + " kg). Disponible: " + Math.max(0, lim.restanteBS) + " kg.");
+var m = selMatN.value;
+if (m.indexOf("Otro") === 0) { var custom = prompt("Nombre del material de Nitrógeno:"); if (!custom || !custom.trim()) return; m = custom.trim(); }
+draftN.push({ mat: m, kg: k }); inpKgN.value = ""; recalcAll();
+};
+var rowAddN = ce("div"); rowAddN.className = "form-row";
+rowAddN.appendChild(mkL("Material", selMatN)); rowAddN.appendChild(mkL("Cant. (kg)", inpKgN)); rowAddN.appendChild(btnAddN);
+colN.appendChild(rowAddN);
+var listNBox = ce("div"); colN.appendChild(listNBox);
+// Cuadro 3: Minerales, Cal, Agua y pH
+var colM = makeColCard("3. Minerales, Cal (kg y % S. Húmedo), Agua y pH", "#eef4f8", "#b9d2e3", "#1d4e6e");
+var selMin = ce("select", "max-width:155px;");
+MAT_MINERAL.forEach(function(m) { var o = ce("option", null, m); o.value = m; if (fm.minMat === m) o.selected = true; selMin.appendChild(o); });
+selMin.addEventListener("change", function() {
+if (selMin.value.indexOf("Otro") === 0) { var nw = prompt("Nombre del mineral:"); if (nw && nw.trim()) { var o = ce("option", null, nw.trim()); o.value = nw.trim(); o.selected = true; selMin.appendChild(o); } }
+recalcAll();
+});
+var iKgMin = nIn(fm.kgMin !== undefined ? fm.kgMin : "", 64, "0.1");
+var badgePctMin = ce("span", "font-weight:700;color:#1d4e6e;font-size:0.82rem;padding:6px 4px;", "= 0% SH");
+var selCal = ce("select", "max-width:155px;");
+MAT_CAL.forEach(function(m) { var o = ce("option", null, m); o.value = m; if (fm.calMat === m) o.selected = true; selCal.appendChild(o); });
+selCal.addEventListener("change", function() {
+if (selCal.value.indexOf("Otra") === 0) { var nw = prompt("Tipo de cal:"); if (nw && nw.trim()) { var o = ce("option", null, nw.trim()); o.value = nw.trim(); o.selected = true; selCal.appendChild(o); } }
+recalcAll();
+});
+var iKgCal = nIn(fm.kgCal !== undefined ? fm.kgCal : "", 64, "0.1");
+var badgePctCal = ce("span", "font-weight:700;color:#1d4e6e;font-size:0.82rem;padding:6px 4px;", "= 0% SH");
+var iPh = nIn(fm.phFinal !== undefined ? fm.phFinal : "", 68, "0.1");
+var rM1 = ce("div"); rM1.className = "form-row"; rM1.appendChild(mkL("Mineral", selMin)); rM1.appendChild(mkL("Cant. (kg)", iKgMin)); rM1.appendChild(badgePctMin);
+var rM2 = ce("div"); rM2.className = "form-row"; rM2.appendChild(mkL("Tipo de Cal", selCal)); rM2.appendChild(mkL("Cant. (kg)", iKgCal)); rM2.appendChild(badgePctCal);
+var rM3 = ce("div"); rM3.className = "form-row"; rM3.appendChild(mkL("pH Formulado", iPh));
+var resMBox = ce("div", "font-size:0.84rem;font-weight:700;color:#1d4e6e;margin-top:6px;");
+colM.appendChild(rM1); colM.appendChild(rM2); colM.appendChild(rM3); colM.appendChild(resMBox);
+grid3.appendChild(colC); grid3.appendChild(colN); grid3.appendChild(colM);
+formWrap.appendChild(grid3);
+var bannerBal = ce("div", "background:var(--primary);color:#f6d99e;padding:10px 14px;border-radius:8px;font-size:0.85rem;font-weight:600;margin-bottom:10px;");
+formWrap.appendChild(bannerBal);
+function recalcAll() {
+var lim = getLimites();
+iSustHum.value = lim.sustHum;
+iPctBS.value = lim.pctBS;
+iMaxBSKg.value = lim.maxBSKg;
+var pctC = lim.maxBSKg > 0 ? Number(((lim.sumC / lim.maxBSKg) * 100).toFixed(1)) : 0;
+var pctN = lim.maxBSKg > 0 ? Number(((lim.sumN / lim.maxBSKg) * 100).toFixed(1)) : 0;
+if (lim.sustHum === 0) {
+barCupo.style.background = "var(--surface-alt)"; barCupo.style.borderColor = "var(--border)"; barCupo.style.color = "var(--muted)";
+barCupo.textContent = "Ingresa N° Bloques, Peso por Bloque y % Humedad para calcular el límite de Base Seca (kg).";
+} else if (Math.abs(lim.restanteBS) <= 0.01) {
+barCupo.style.background = "#e8f5e9"; barCupo.style.borderColor = "var(--green)"; barCupo.style.color = "var(--green)";
+barCupo.textContent = "✓ BALANCE DE BASE SECA EXACTO: " + lim.usadoBS + " kg / " + lim.maxBSKg + " kg (" + lim.pctBS + "%) • Agua: " + lim.aguaL + " L (" + lim.hum + "%)";
+} else if (lim.restanteBS > 0) {
+barCupo.style.background = "#fff8e1"; barCupo.style.borderColor = "var(--gold)"; barCupo.style.color = "var(--amber)";
+barCupo.textContent = "CUPO DE BASE SECA (" + lim.pctBS + "%): Usado " + lim.usadoBS + " kg de " + lim.maxBSKg + " kg máx. — Faltan: " + lim.restanteBS + " kg entre C y N";
+} else {
+barCupo.style.background = "#ffebee"; barCupo.style.borderColor = "var(--red)"; barCupo.style.color = "var(--red)";
+barCupo.textContent = "⚠ EXCESO DE BASE SECA: Has asignado " + lim.usadoBS + " kg y el límite es " + lim.maxBSKg + " kg (Reduce " + Math.abs(lim.restanteBS) + " kg)";
+}
+listCBox.innerHTML = "";
+draftC.forEach(function(item, i) {
+var pItem = lim.maxBSKg > 0 ? ((Number(item.kg) / lim.maxBSKg) * 100).toFixed(1) : "0.0";
+var row = ce("div", "display:flex;justify-content:space-between;align-items:center;padding:4px 0;border-bottom:1px dashed #e5c78a;font-size:0.82rem;");
+row.appendChild(ce("span", null, item.mat + ": " + item.kg + " kg (" + pItem + "% BS)"));
+var bX = ce("button", null, "X"); bX.type = "button"; bX.className = "btn outline sm";
+bX.onclick = function() { draftC.splice(i, 1); recalcAll(); };
+row.appendChild(bX); listCBox.appendChild(row);
+});
+listCBox.appendChild(ce("div", "margin-top:6px;font-weight:700;font-size:0.83rem;color:#7a5214;", "Total Carbono: " + lim.sumC + " kg (" + pctC + "% BS)"));
+listNBox.innerHTML = "";
+draftN.forEach(function(item, i) {
+var pItem = lim.maxBSKg > 0 ? ((Number(item.kg) / lim.maxBSKg) * 100).toFixed(1) : "0.0";
+var row = ce("div", "display:flex;justify-content:space-between;align-items:center;padding:4px 0;border-bottom:1px dashed #b7d9ba;font-size:0.82rem;");
+row.appendChild(ce("span", null, item.mat + ": " + item.kg + " kg (" + pItem + "% BS)"));
+var bX = ce("button", null, "X"); bX.type = "button"; bX.className = "btn outline sm";
+bX.onclick = function() { draftN.splice(i, 1); recalcAll(); };
+row.appendChild(bX); listNBox.appendChild(row);
+});
+listNBox.appendChild(ce("div", "margin-top:6px;font-weight:700;font-size:0.83rem;color:#1f5c24;", "Total Nitrógeno: " + lim.sumN + " kg (" + pctN + "% BS)"));
+var kgMin = Number(iKgMin.value) || 0;
+var kgCal = Number(iKgCal.value) || 0;
+var pctMinSH = lim.sustHum > 0 ? Number(((kgMin / lim.sustHum) * 100).toFixed(2)) : 0;
+var pctCalSH = lim.sustHum > 0 ? Number(((kgCal / lim.sustHum) * 100).toFixed(2)) : 0;
+badgePctMin.textContent = "= " + pctMinSH + "% SH";
+badgePctCal.textContent = "= " + pctCalSH + "% SH";
+resMBox.textContent = "• Agua Requerida (" + lim.hum + "% Humedad): " + lim.aguaL + " Litros";
+bannerBal.textContent = "RESUMEN: Sustrato Húmedo = " + lim.sustHum + " kg | Agua = " + lim.aguaL + " L (" + lim.hum + "%) | Base Seca = " + lim.usadoBS + "/" + lim.maxBSKg + " kg (C: " + pctC + "% • N: " + pctN + "%) | Min: " + pctMinSH + "% SH | Cal: " + pctCalSH + "% SH | pH: " + (iPh.value || "-");
+return { sustHum: lim.sustHum, baseSeca: lim.usadoBS, maxBSKg: lim.maxBSKg, pctBS: lim.pctBS, sumC: lim.sumC, sumN: lim.sumN, pctC: pctC, pctN: pctN, kgMin: kgMin, kgCal: kgCal, pctMinSH: pctMinSH, pctCalSH: pctCalSH, aguaL: lim.aguaL, restanteBS: lim.restanteBS };
+}
+[iBloques, iPesoB, iHum, iKgMin, iKgCal, iPh].forEach(function(elI) { elI.addEventListener("input", recalcAll); });
+recalcAll();
+// Botones de Guardar Lote (Pasa automaticamente a Inoculacion) y Guardar Formula
+var rowAct = ce("div"); rowAct.className = "form-row";
+var bSave = ce("button", null, ed ? "Guardar Cambios del Lote" : "Registrar Lote → Pasar a Inoculación");
+bSave.type = "button"; bSave.className = "btn green";
+bSave.onclick = function() {
+var c = recalcAll();
+if (c.sustHum <= 0) return alert("Ingresa N° Bloques y Peso por Bloque.");
+if (c.restanteBS < -0.01) return alert("La suma de Carbono y Nitrógeno (" + c.baseSeca + " kg) excede el límite de Base Seca (" + c.maxBSKg + " kg).");
+var hoy = new Date().toISOString().slice(0, 10);
+var loteObj = {
+id: ed ? ed.id : nuevoCodigo,
+strain: sCepa.value,
+blocks: Number(iBloques.value) || 0,
+blockWeight: Number(iPesoB.value) || 0,
+substrateKg: c.sustHum,
+inoculatedAt: ed ? ed.inoculatedAt : hoy,
+stage: ed ? normEtapa(ed.stage) : "Inoculación",
+discardedBlocks: ed ? (Number(ed.discardedBlocks) || 0) : 0,
+harvestedKg: ed ? (Number(ed.harvestedKg) || 0) : 0,
+spentSubstrateKg: ed ? (Number(ed.spentSubstrateKg) || 0) : 0,
+stageHistory: ed ? (ed.stageHistory || []) : [{ date: hoy, from: "Formulación", to: "Inoculación" }],
+formulation: {
+itemsC: JSON.parse(JSON.stringify(draftC)),
+itemsN: JSON.parse(JSON.stringify(draftN)),
+minMat: selMin.value, kgMin: c.kgMin, pctMinSH: c.pctMinSH,
+calMat: selCal.value, kgCal: c.kgCal, pctCalSH: c.pctCalSH,
+humedadPct: Number(iHum.value) || 0, pctBS: c.pctBS, phFinal: iPh.value !== "" ? Number(iPh.value) : "",
+calc: c
+}
+};
+if (ed) {
+st.batches[LOTE_EDIT_IDX] = loteObj;
+LOTE_FICHA_IDX = LOTE_EDIT_IDX;
+LOTE_EDIT_IDX = null;
+} else {
+st.batches.unshift(loteObj);
+LOTE_FICHA_IDX = 0;
+VISTA_ACTUAL = "Inoculación";
+}
+PRESET_CARGADO = null; DRAFT_KEY = "RESET";
+if (typeof saveState === "function") saveState();
+if (typeof render === "function") render();
+};
+rowAct.appendChild(bSave);
+var bSavePreset = ce("button", null, "Guardar Formulación en Banco"); bSavePreset.type = "button"; bSavePreset.className = "btn gold";
+bSavePreset.onclick = function() {
+var c = recalcAll();
+if (c.restanteBS < -0.01) return alert("Ajusta los kg dentro del límite de Base Seca antes de guardar.");
+var nom = prompt("Nombre para guardar esta formulación:", "Fórmula " + sCepa.value.split(" (")[0]);
+if (!nom || !nom.trim()) return;
+var presetObj = {
+id: "frm-" + Date.now(), name: nom.trim(), strain: sCepa.value,
+blocks: iBloques.value !== "" ? Number(iBloques.value) : "",
+blockWeight: iPesoB.value !== "" ? Number(iPesoB.value) : "",
+itemsC: JSON.parse(JSON.stringify(draftC)), itemsN: JSON.parse(JSON.stringify(draftN)),
+minMat: selMin.value, kgMin: iKgMin.value !== "" ? Number(iKgMin.value) : "",
+calMat: selCal.value, kgCal: iKgCal.value !== "" ? Number(iKgCal.value) : "",
+humedadPct: iHum.value !== "" ? Number(iHum.value) : "",
+phFinal: iPh.value !== "" ? Number(iPh.value) : ""
+};
+st.savedFormulas.unshift(presetObj); PRESET_CARGADO = presetObj;
+if (typeof saveState === "function") saveState();
+alert("¡Formulación guardada en el Banco de Fórmulas!");
+if (typeof render === "function") render();
+};
+rowAct.appendChild(bSavePreset);
+if (ed || PRESET_CARGADO) {
+var bCan = ce("button", null, "Limpiar / Cancelar"); bCan.type = "button"; bCan.className = "btn outline";
+bCan.onclick = function() { LOTE_EDIT_IDX = null; PRESET_CARGADO = null; DRAFT_KEY = "RESET"; if (typeof render === "function") render(); };
+rowAct.appendChild(bCan);
+}
+formWrap.appendChild(rowAct);
+container.appendChild(formWrap);
+}
+// ===========================================================================
+// RENDERIZADO MAESTRO DEL MODULO DE PRODUCCION Y LOTES
+// ===========================================================================
+function renderModuloProduccion() {
 var appEl = document.getElementById("appContent");
 if (!appEl) return;
 var panel = appEl.querySelector(".panel");
-if (!panel) return;
-var repBox = panel.querySelector(".receipt-box");
-if (!repBox) return;
+var h3 = panel ? panel.querySelector("h3") : null;
+if (!h3) return;
+var tit = h3.textContent.toLowerCase();
+if (tit.indexOf("producción") === -1 && tit.indexOf("lote") === -1 && tit.indexOf("editando lote") === -1) return;
+if (panel.dataset.prodMasterReady === "1") return;
 var st = (typeof state !== "undefined" && state) ? state : {};
-var batches = Array.isArray(st.batches) ? st.batches : [];
-var headerTxt = repBox.firstElementChild ? repBox.firstElementChild.textContent : "";
-var loteEncontrado = null;
-for (var i = 0; i < batches.length; i++) {
-if (batches[i] && headerTxt.indexOf(batches[i].id) !== -1) {
-loteEncontrado = batches[i];
-break;
-}
-}
-if (!loteEncontrado && batches.length > 0) loteEncontrado = batches[0];
-if (!loteEncontrado) return;
-var firmaEstado = JSON.stringify({
-id: loteEncontrado.id,
-st: loteEncontrado.stage,
-disc: loteEncontrado.discardedBlocks || 0,
-cos: loteEncontrado.harvestedKg || 0,
-sp: loteEncontrado.spentSubstrateKg || 0,
-hist: (loteEncontrado.stageHistory || []).length
+if (!Array.isArray(st.batches)) st.batches = [];
+if (!Array.isArray(st.strains)) st.strains = CEPAS_BASE.slice();
+if (!Array.isArray(st.savedFormulas)) st.savedFormulas = [];
+st.batches.forEach(function(b) { b.stage = normEtapa(b.stage); });
+panel.innerHTML = "";
+panel.dataset.prodMasterReady = "1";
+panel.appendChild(ce("h3", null, "Producción y Lotes — Flujo Biotecnológico por Etapas"));
+// 1. LO PRIMERO QUE APARECE: BOTON "FORMULACIÓN DEL LOTE" + BOTONES DE CADA ETAPA
+var navTop = ce("div", "display:grid;grid-template-columns:repeat(auto-fit,minmax(185px,1fr));gap:10px;margin-bottom:14px;");
+// Boton Principal: Formulacion del Lote
+var esFormActiva = (VISTA_ACTUAL === "Formulación");
+var btnForm = ce("button",
+"padding:12px 14px;border-radius:10px;cursor:pointer;text-align:left;font-weight:800;font-size:0.88rem;" +
+(esFormActiva
+? "background:#3d2422;color:#f6d99e;border:2px solid #c89d54;box-shadow:0 4px 10px rgba(0,0,0,0.18);"
+: "background:#fdf7ea;color:#3d2422;border:2px solid #c89d54;")
+);
+btnForm.type = "button";
+btnForm.textContent = "0. Formulación del Lote";
+btnForm.onclick = function() {
+VISTA_ACTUAL = "Formulación";
+if (typeof render === "function") render();
+};
+navTop.appendChild(btnForm);
+// 4 Botones de Etapas Secuenciales
+["Inoculación", "Incubación", "Fructificación / Cosecha", "Finalizado / Sustrato Agotado"].forEach(function(etId) {
+var meta = ETAPAS_INFO[etId];
+var cnt = st.batches.filter(function(b) { return normEtapa(b.stage) === etId; }).length;
+var act = (VISTA_ACTUAL === etId);
+var bEt = ce("button",
+"padding:12px 14px;border-radius:10px;cursor:pointer;text-align:left;font-weight:700;font-size:0.86rem;" +
+(act
+? ("background:" + meta.color + ";color:#fff;border:2px solid " + meta.color + ";box-shadow:0 4px 10px rgba(0,0,0,0.18);")
+: ("background:" + meta.bg + ";color:" + meta.color + ";border:1.5px solid " + meta.color + ";"))
+);
+bEt.type = "button";
+bEt.textContent = meta.titulo + " (" + cnt + ")";
+bEt.onclick = function() {
+VISTA_ACTUAL = etId;
+if (typeof render === "function") render();
+abrirModalEtapa(etId, null);
+};
+navTop.appendChild(bEt);
 });
-if (repBox.dataset.fichaSig === firmaEstado) return;
-repBox.dataset.fichaSig = firmaEstado;
-var oldBtns = repBox.querySelectorAll("button");
-var closeHandler = oldBtns.length > 1 ? oldBtns[1].onclick : function() { repBox.remove(); };
-construirFichaEnVivo(repBox, loteEncontrado, closeHandler, panel);
+panel.appendChild(navTop);
+// 2. SI ESTA ACTIVA "FORMULACIÓN DEL LOTE", MOSTRAR LOS 3 CUADROS DE FORMULACIÓN
+if (VISTA_ACTUAL === "Formulación") {
+renderFormuladorLote(panel, st);
 }
-setInterval(actualizarFichaEnPantalla, 260);
-})();rn</script>rn
-<script>
-(function(){
-  if (window.__suLoteSelectorV2) return;
-  window.__suLoteSelectorV2 = true;
-
-  var loteFocoId = null;
-
-  function ce(tag, css, txt) {
-    var el = document.createElement(tag);
-    if (css) el.style.cssText = css;
-    if (txt !== undefined && txt !== null) el.textContent = String(txt);
-    return el;
-  }
-
-  function normEtapa(stStr) {
-    if (!stStr) return "Inoculación";
-    var s = stStr.toLowerCase();
-    if (s.indexOf("incub") !== -1) return "Incubación";
-    if (s.indexOf("fruct") !== -1 || s.indexOf("cosech") !== -1) return "Fructificación / Cosecha";
-    if (s.indexOf("final") !== -1 || s.indexOf("compost") !== -1 || s.indexOf("agotad") !== -1) return "Finalizado / Sustrato Agotado";
-    return "Inoculación";
-  }
-
-  function sincronizarPantallaLote() {
-    var appEl = document.getElementById("appContent");
-    if (!appEl) return;
-    var panel = appEl.querySelector(".panel");
-    var h3 = panel ? panel.querySelector("h3") : null;
-    if (!h3) return;
-    var tit = h3.textContent.toLowerCase();
-    if (tit.indexOf("producción") === -1 && tit.indexOf("lote") === -1 && tit.indexOf("editando lote") === -1) return;
-
-    // 1. Ocultar siempre cualquier campo manual "Etapa" en la cabecera
-    var labels = panel.querySelectorAll(".form-row label");
-    labels.forEach(function(lbl) {
-      if (lbl.textContent.trim().toLowerCase().indexOf("etapa") === 0) {
-        lbl.style.display = "none";
-      }
-    });
-
-    // 2. Resaltar el lote seleccionado en la tabla de etapas inferior si hay un lote en foco
-    var pipeBox = document.getElementById("suPipelineBox");
-    if (pipeBox && loteFocoId) {
-      var filasPipe = pipeBox.querySelectorAll("table tbody tr");
-      filasPipe.forEach(function(tr) {
-        var c0 = tr.children[0] ? tr.children[0].textContent.trim() : "";
-        if (c0 === loteFocoId) {
-          tr.style.background = "#fdf7ea";
-          tr.style.outline = "2px solid #c89d54";
-        } else {
-          tr.style.background = "";
-          tr.style.outline = "";
-        }
-      });
-    }
-
-    // 3. Configurar el selector de Codigo Lote
-    var lblCodigo = null;
-    for (var i = 0; i < labels.length; i++) {
-      if (labels[i].textContent.trim().toLowerCase().indexOf("código lote") === 0) {
-        lblCodigo = labels[i];
-        break;
-      }
-    }
-    if (!lblCodigo || lblCodigo.dataset.loteSelV2 === "1") return;
-
-    var inpOrig = lblCodigo.querySelector("input");
-    if (!inpOrig) return;
-
-    lblCodigo.dataset.loteSelV2 = "1";
-    var st = (typeof state !== "undefined" && state) ? state : {};
-    var batches = Array.isArray(st.batches) ? st.batches : [];
-    var codigoActual = inpOrig.value.trim();
-    var esEdicion = tit.indexOf("editando lote") !== -1;
-
-    inpOrig.style.display = "none";
-
-    var selLote = ce("select", "min-width:190px;font-weight:700;border:1.5px solid var(--primary);background:#fff;padding:6px 8px;border-radius:6px;");
-    var optNuevo = ce("option", null, "+ Nuevo Lote (" + (esEdicion ? "Crear nuevo" : codigoActual) + ")");
-    optNuevo.value = "__NEW__";
-    if (!esEdicion) optNuevo.selected = true;
-    selLote.appendChild(optNuevo);
-
-    batches.forEach(function(b, idx) {
-      var et = normEtapa(b.stage);
-      var o = ce("option", null, b.id + " — " + et);
-      o.value = String(idx);
-      if (esEdicion && b.id === codigoActual) o.selected = true;
-      selLote.appendChild(o);
-    });
-
-    selLote.addEventListener("change", function() {
-      var tablaOculta = panel.querySelector("table");
-
-      // Volver a modo Nuevo Lote en blanco
-      if (selLote.value === "__NEW__") {
-        loteFocoId = null;
-        var btns = panel.querySelectorAll("button");
-        for (var j = 0; j < btns.length; j++) {
-          var bt = btns[j].textContent || "";
-          if (bt.indexOf("Cancelar") !== -1 || bt.indexOf("Limpiar") !== -1 || bt.indexOf("Cerrar Ficha") !== -1) {
-            btns[j].click();
-          }
-        }
-        setTimeout(function() {
-          if (typeof render === "function") render();
-        }, 30);
-        return;
-      }
-
-      // Cargar toda la pantalla con la informacion completa del lote elegido
-      var idxElegido = parseInt(selLote.value, 10);
-      var loteObj = batches[idxElegido];
-      if (!loteObj || !tablaOculta) return;
-
-      loteFocoId = loteObj.id;
-      var etapaDestino = normEtapa(loteObj.stage);
-
-      // Paso A: Abrir la Ficha Tecnica y cargar los valores del lote en el formulario
-      var filasOcultas = tablaOculta.querySelectorAll("tbody tr");
-      if (filasOcultas[idxElegido]) {
-        var btnsFila = filasOcultas[idxElegido].querySelectorAll("button");
-        if (btnsFila[1]) btnsFila[1].click(); // Ver Formula (Ficha Tecnica)
-        setTimeout(function() {
-          var pAct = document.querySelector("#appContent .panel");
-          var tAct = pAct ? pAct.querySelector("table") : null;
-          if (tAct && tAct.querySelectorAll("tbody tr")[idxElegido]) {
-            var bEd = tAct.querySelectorAll("tbody tr")[idxElegido].querySelectorAll("button")[2];
-            if (bEd) bEd.click(); // Editar (Carga todos los valores del lote en las 3 columnas)
-          }
-        }, 40);
-      }
-
-      // Paso B: Cambiar automaticamente el panel inferior a la etapa en la que se encuentra ese lote
-      setTimeout(function() {
-        var pBox = document.getElementById("suPipelineBox");
-        if (pBox) {
-          var prefijoEtapa = etapaDestino === "Inoculación" ? "1. Inoculación"
-            : (etapaDestino === "Incubación" ? "2. Incubación"
-            : (etapaDestino === "Fructificación / Cosecha" ? "3. Fructificación" : "4. Sustrato Agotado"));
-
-          var btnsPipe = pBox.querySelectorAll("button");
-          for (var k = 0; k < btnsPipe.length; k++) {
-            if ((btnsPipe[k].textContent || "").indexOf(prefijoEtapa) === 0) {
-              // Seleccionar sin abrir modal automatico si solo estamos inspeccionando, o activar tab
-              var origClick = btnsPipe[k].onclick;
-              if (typeof origClick === "function") {
-                // Activar la vista de esa etapa y cerrar modal si se abrio para mostrar toda la pantalla completa
-                origClick.call(btnsPipe[k]);
-                var ov = document.getElementById("suModalEtapaOverlay");
-                if (ov) ov.remove();
-              }
-              break;
-            }
-          }
-        }
-      }, 120);
-    });
-
-    lblCodigo.appendChild(selLote);
-  }
-
-  setInterval(sincronizarPantallaLote, 220);
-})();
-</script>
-</body>
+// 3. SI HAY UNA FICHA TECNICA SELECCIONADA, MOSTRARLA EN TIEMPO REAL
+if (LOTE_FICHA_IDX !== null && st.batches[LOTE_FICHA_IDX]) {
+renderFichaTecnica(panel, st.batches[LOTE_FICHA_IDX], st);
+}
+// 4. SI ESTAMOS VIENDO UNA ETAPA, MOSTRAR LOS LOTES EN ESA ETAPA CON ACCESO DIRECTO AL MODAL
+if (VISTA_ACTUAL !== "Formulación") {
+var metaV = ETAPAS_INFO[VISTA_ACTUAL] || ETAPAS_INFO["Inoculación"];
+var banner = ce("div", "background:" + metaV.bg + ";color:" + metaV.color + ";border-left:4px solid " + metaV.color + ";padding:10px 14px;border-radius:8px;font-size:0.85rem;font-weight:600;margin-bottom:12px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;");
+banner.appendChild(ce("span", null, metaV.desc));
+var bAbrirModal = ce("button", "background:" + metaV.color + ";color:#fff;", "Abrir Ventana de Registro (" + metaV.titulo + ")");
+bAbrirModal.type = "button"; bAbrirModal.className = "btn sm";
+bAbrirModal.onclick = function() { abrirModalEtapa(VISTA_ACTUAL, null); };
+banner.appendChild(bAbrirModal);
+panel.appendChild(banner);
+var lotesVisibles = [];
+st.batches.forEach(function(b, idxReal) {
+if (normEtapa(b.stage) === VISTA_ACTUAL) lotesVisibles.push({ lote: b, idx: idxReal });
+});
+var tbl = ce("table");
+var thead = ce("thead"), trH = ce("tr");
+["Código Lote", "Cepa / Especie", "Bloques Activos", "Sustrato Activo", "Cosechado", "Rend. / EB%", "Acciones del Lote"].forEach(function(col) {
+trH.appendChild(ce("th", null, col));
+});
+thead.appendChild(trH); tbl.appendChild(thead);
+var tb = ce("tbody");
+if (lotesVisibles.length === 0) {
+var trEmpty = ce("tr");
+var tdEmpty = ce("td", "text-align:center;color:var(--muted);padding:16px;", "No hay lotes en '" + metaV.titulo + "'. Usa '0. Formulación del Lote' o avanza un lote desde la etapa anterior.");
+tdEmpty.colSpan = 7; trEmpty.appendChild(tdEmpty); tb.appendChild(trEmpty);
+} else {
+lotesVisibles.forEach(function(it) {
+var b = it.lote, idxReal = it.idx;
+var tr = ce("tr");
+var bInit = Number(b.blocks) || 0, bDisc = Number(b.discardedBlocks) || 0, bAct = Math.max(0, bInit - bDisc);
+var pBlq = Number(b.blockWeight) || (bInit > 0 ? Number((Number(b.substrateKg || 0) / bInit).toFixed(2)) : 0);
+var sustAct = Number((bAct * pBlq).toFixed(2));
+var cosKg = Number(b.harvestedKg) || 0;
+var ebReal = sustAct > 0 ? ((cosKg / sustAct) * 100).toFixed(1) : "0.0";
+var kgBlq = bAct > 0 ? (cosKg / bAct).toFixed(2) : "0.00";
+tr.appendChild(ce("td", "font-weight:700;", b.id));
+tr.appendChild(ce("td", null, b.strain));
+var tdBlq = ce("td");
+tdBlq.innerHTML = "" + bAct + " / " + bInit + " blq" + (bDisc > 0 ? " (-" + bDisc + ")" : "");
+tr.appendChild(tdBlq);
+tr.appendChild(ce("td", "font-weight:700;", sustAct + " kg"));
+tr.appendChild(ce("td", "color:var(--green);font-weight:700;", cosKg + " kg"));
+var tdR = ce("td");
+tdR.innerHTML = "" + ebReal + "% EB (" + kgBlq + " kg/blq)";
+tr.appendChild(tdR);
+var tdAc = ce("td");
+var bOp = ce("button", "background:" + metaV.color + ";color:#fff;", "Operar Etapa");
+bOp.type = "button"; bOp.className = "btn sm";
+bOp.onclick = function() { abrirModalEtapa(VISTA_ACTUAL, b.id); };
+var bFicha = ce("button", null, "Ficha Técnica");
+bFicha.type = "button"; bFicha.className = "btn outline sm";
+bFicha.onclick = function() { LOTE_FICHA_IDX = idxReal; if (typeof render === "function") render(); };
+var bEd = ce("button", null, "Editar Fórmula");
+bEd.type = "button"; bEd.className = "btn gold sm";
+bEd.onclick = function() { LOTE_EDIT_IDX = idxReal; LOTE_FICHA_IDX = idxReal; PRESET_CARGADO = null; VISTA_ACTUAL = "Formulación"; if (typeof render === "function") render(); };
+var bDel = ce("button", null, "Borrar");
+bDel.type = "button"; bDel.className = "btn red sm";
+bDel.onclick = function() {
+if (confirm("¿Eliminar el lote " + b.id + "?")) {
+st.batches.splice(idxReal, 1);
+if (LOTE_FICHA_IDX === idxReal) LOTE_FICHA_IDX = null;
+if (typeof saveState === "function") saveState();
+if (typeof render === "function") render();
+}
+};
+tdAc.appendChild(bOp); tdAc.appendChild(bFicha); tdAc.appendChild(bEd); tdAc.appendChild(bDel);
+tr.appendChild(tdAc);
+tb.appendChild(tr);
+});
+}
+tbl.appendChild(tb);
+panel.appendChild(tbl);
+}
+}
+setInterval(renderModuloProduccion, 220);
+})();rn</script>rn</body>
 </html>
