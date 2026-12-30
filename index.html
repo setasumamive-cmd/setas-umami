@@ -2646,11 +2646,12 @@ setInterval(renderModuloProduccion, 220);
 
         etq.appendChild(midRow);
 
-        // Pie de control en sala
-        var footRow = ce("div", "border-top:1px solid #dfd1c8;margin-top:6px;padding-top:4px;font-size:0.65rem;color:#6b5856;display:flex;justify-content:space-between;");
-        footRow.appendChild(ce("span", null, "Incub: ___/___"));
-        footRow.appendChild(ce("span", null, "Fruct: ___/___"));
-        footRow.appendChild(ce("span", null, "Obs: _______"));
+        // Pie de control de oleadas en sala
+        var footRow = ce("div", "border-top:1px solid #dfd1c8;margin-top:6px;padding-top:5px;font-size:0.70rem;font-weight:700;color:#271918;display:flex;justify-content:space-between;align-items:center;");
+        footRow.appendChild(ce("span", "color:#6b5856;", "Oleada:"));
+        footRow.appendChild(ce("span", null, "☐ 1ra"));
+        footRow.appendChild(ce("span", null, "☐ 2da"));
+        footRow.appendChild(ce("span", null, "☐ 3ra"));
         etq.appendChild(footRow);
 
         gridWrap.appendChild(etq);
