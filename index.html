@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="es">
 <head>
 <meta charset="UTF-8">
@@ -1425,6 +1425,141 @@ setInterval(() => pullFromCloud(false), 3000);
   }
 
   setInterval(buildInvExtras, 250);
+})();
+</script>
+<script>
+(function(){
+  if (window.__suInvV8) return;
+  window.__suInvV8 = true;
+
+  function dibujarInventarioPro() {
+    var appEl = document.getElementById("appContent");
+    if (!appEl || document.getElementById("suInvResumen")) return;
+
+    var panelKardex = appEl.querySelector(".panel");
+    var titulo = panelKardex ? panelKardex.querySelector("h3") : null;
+    if (!titulo) return;
+    var textoTit = titulo.textContent.toLowerCase();
+    if (textoTit.indexOf("inventario") === -1 && textoTit.indexOf("kardex") === -1) return;
+
+    var st = (typeof state !== "undefined" && state) ? state : {};
+    var productos = Array.isArray(st.products) ? st.products : Object.values(st.products || {});
+    var pedidos = Array.isArray(st.orders) ? st.orders : Object.values(st.orders || {});
+    var tasa = Number(st.rate) || 1;
+
+    var comprometidos = {};
+    pedidos.forEach(function(o) {
+      if (o && o.status !== "Despachado" && o.items) {
+        var listaItems = Array.isArray(o.items) ? o.items : Object.values(o.items);
+        listaItems.forEach(function(it) {
+          comprometidos[it.productId] = (comprometidos[it.productId] || 0) + (Number(it.qty) || 0);
+        });
+      }
+    });
+
+    var totalUsd = 0, totalComp = 0, alertas = 0;
+    productos.forEach(function(p) {
+      var s = Number(p.stock) || 0;
+      var m = Number(p.minStock) || 5;
+      totalUsd += s * (Number(p.mayor) || Number(p.detal) || 0);
+      totalComp += (comprometidos[p.id] || 0);
+      if (s <= m) alertas++;
+    });
+
+    var box1 = document.createElement("div");
+    box1.id = "suInvResumen";
+    box1.className = "panel";
+    box1.innerHTML =
+      '<h3>Existencias, Valorización y Alertas de Stock</h3>' +
+      '<div class="kpis">' +
+        '<div class="kpi"><div class="lbl">Valorización Inventario</div><div class="val">$' + totalUsd.toFixed(2) + '</div></div>' +
+        '<div class="kpi"><div class="lbl">Valorización en Bs.</div><div class="val">Bs. ' + (totalUsd * tasa).toFixed(2) + '</div></div>' +
+        '<div class="kpi"><div class="lbl">Comprometido Preventas</div><div class="val">' + totalComp + '</div></div>' +
+        '<div class="kpi"><div class="lbl">Alertas Stock Bajo</div><div class="val" style="color:' + (alertas > 0 ? 'var(--red)' : 'var(--green)') + ';">' + alertas + '</div></div>' +
+      '</div>';
+
+    var tabla1 = document.createElement("table");
+    tabla1.innerHTML = '<thead><tr><th>Producto</th><th>Stock Físico</th><th>Comprometido</th><th>Disponible Real</th><th>Valor ($)</th><th>Estado</th></tr></thead>';
+    var cuerpo1 = document.createElement("tbody");
+    productos.forEach(function(p) {
+      var fisico = Number(p.stock) || 0;
+      var comp = comprometidos[p.id] || 0;
+      var disp = Math.max(0, Number((fisico - comp).toFixed(2)));
+      var minS = Number(p.minStock) || 5;
+      var valU = fisico * (Number(p.mayor) || Number(p.detal) || 0);
+      var clase = fisico <= 0 ? "b-bad" : (fisico <= minS || disp <= minS ? "b-warn" : "b-ok");
+      var estadoTxt = fisico <= 0 ? "Agotado" : (fisico <= minS || disp <= minS ? "Bajo (Mín: " + minS + ")" : "Óptimo");
+      var fila = document.createElement("tr");
+      fila.innerHTML = '<td><strong>' + p.name + '</strong></td><td>' + fisico + '</td><td>' + comp + '</td><td><strong>' + disp + '</strong></td><td>$' + valU.toFixed(2) + '</td><td><span class="badge ' + clase + '">' + estadoTxt + '</span></td>';
+      cuerpo1.appendChild(fila);
+    });
+    tabla1.appendChild(cuerpo1);
+    box1.appendChild(tabla1);
+
+    var box2 = document.createElement("div");
+    box2.id = "suInvTransformar";
+    box2.className = "panel";
+    box2.style.background = "var(--gold-soft)";
+    box2.style.borderColor = "var(--gold)";
+    box2.innerHTML = '<h3>Procesamiento y Transformación (Frascos, Deshidratados y Abono)</h3>';
+
+    var filaForm = document.createElement("div");
+    filaForm.className = "form-row";
+    var selDestino = document.createElement("select");
+    var selOrigen = document.createElement("select");
+    productos.forEach(function(p) {
+      var op1 = document.createElement("option"); op1.value = p.id; op1.textContent = p.name + " (Stock: " + p.stock + ")"; selDestino.appendChild(op1);
+      var op2 = document.createElement("option"); op2.value = p.id; op2.textContent = p.name + " (Disp: " + p.stock + ")"; selOrigen.appendChild(op2);
+    });
+    if (productos.length > 1) selDestino.selectedIndex = 1;
+
+    var inpCant = document.createElement("input"); inpCant.type = "number"; inpCant.value = "10"; inpCant.style.width = "75px";
+    var inpFactor = document.createElement("input"); inpFactor.type = "number"; inpFactor.step = "0.01"; inpFactor.value = "0.35"; inpFactor.style.width = "80px";
+    var textoCalc = document.createElement("div"); textoCalc.style.fontWeight = "700"; textoCalc.style.fontSize = "0.84rem";
+    function recalcular() {
+      var totConsumo = Number(((Number(inpCant.value) || 0) * (Number(inpFactor.value) || 0)).toFixed(2));
+      textoCalc.textContent = "Consumo total de materia prima: " + totConsumo + " kg/und";
+    }
+    inpCant.addEventListener("input", recalcular);
+    inpFactor.addEventListener("input", recalcular);
+    recalcular();
+
+    var btnProc = document.createElement("button");
+    btnProc.type = "button"; btnProc.className = "btn green"; btnProc.textContent = "Procesar y Descontar";
+    btnProc.onclick = function() {
+      var prodOut = productos.find(function(p) { return p.id === selDestino.value; });
+      var prodIn = productos.find(function(p) { return p.id === selOrigen.value; });
+      var q = Number(inpCant.value) || 0;
+      var r = Number(inpFactor.value) || 0;
+      if (!prodOut || !prodIn || prodOut.id === prodIn.id) return alert("Elige dos productos distintos.");
+      var consumo = Number((q * r).toFixed(2));
+      if (consumo <= 0 || q <= 0) return alert("Ingresa cantidades válidas.");
+      if (Number(prodIn.stock) < consumo) return alert("Stock insuficiente de " + prodIn.name + " (Necesitas " + consumo + ").");
+
+      prodIn.stock = Math.max(0, Number((Number(prodIn.stock) - consumo).toFixed(2)));
+      prodOut.stock = Number((Number(prodOut.stock) + q).toFixed(2));
+      if (!Array.isArray(st.kardex)) st.kardex = [];
+      var hoy = new Date().toISOString().slice(0, 10);
+      st.kardex.unshift({ date: hoy, type: "Entrada", productId: prodOut.id, delta: q, balance: prodOut.stock, ref: "Elaboración (" + consumo + " " + prodIn.name + ")" });
+      st.kardex.unshift({ date: hoy, type: "Salida", productId: prodIn.id, delta: -consumo, balance: prodIn.stock, ref: "Consumo " + q + "x " + prodOut.name });
+      if (typeof saveState === "function") saveState();
+      if (typeof render === "function") render();
+    };
+
+    function crearEtiqueta(t, elN) { var l = document.createElement("label"); l.textContent = t; l.appendChild(elN); return l; }
+    filaForm.appendChild(crearEtiqueta("Producto a Elaborar", selDestino));
+    filaForm.appendChild(crearEtiqueta("Cantidad", inpCant));
+    filaForm.appendChild(crearEtiqueta("Materia Prima", selOrigen));
+    filaForm.appendChild(crearEtiqueta("Consumo/Und (kg)", inpFactor));
+    filaForm.appendChild(btnProc);
+    box2.appendChild(filaForm);
+    box2.appendChild(textoCalc);
+
+    appEl.insertBefore(box2, panelKardex);
+    appEl.insertBefore(box1, box2);
+  }
+
+  setInterval(dibujarInventarioPro, 300);
 })();
 </script>
 </body>
