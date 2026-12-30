@@ -3070,10 +3070,13 @@ var closeHandler = oldBtns.length > 1 ? oldBtns[1].onclick : function() { repBox
 construirFichaEnVivo(repBox, loteEncontrado, closeHandler, panel);
 }
 setInterval(actualizarFichaEnPantalla, 260);
-})();rn</script>rn<script>
+})();rn</script>rn
+<script>
 (function(){
-  if (window.__suLoteSelectorV1) return;
-  window.__suLoteSelectorV1 = true;
+  if (window.__suLoteSelectorV2) return;
+  window.__suLoteSelectorV2 = true;
+
+  var loteFocoId = null;
 
   function ce(tag, css, txt) {
     var el = document.createElement(tag);
@@ -3082,7 +3085,16 @@ setInterval(actualizarFichaEnPantalla, 260);
     return el;
   }
 
-  function mejorarCabeceraLotes() {
+  function normEtapa(stStr) {
+    if (!stStr) return "Inoculación";
+    var s = stStr.toLowerCase();
+    if (s.indexOf("incub") !== -1) return "Incubación";
+    if (s.indexOf("fruct") !== -1 || s.indexOf("cosech") !== -1) return "Fructificación / Cosecha";
+    if (s.indexOf("final") !== -1 || s.indexOf("compost") !== -1 || s.indexOf("agotad") !== -1) return "Finalizado / Sustrato Agotado";
+    return "Inoculación";
+  }
+
+  function sincronizarPantallaLote() {
     var appEl = document.getElementById("appContent");
     if (!appEl) return;
     var panel = appEl.querySelector(".panel");
@@ -3091,16 +3103,31 @@ setInterval(actualizarFichaEnPantalla, 260);
     var tit = h3.textContent.toLowerCase();
     if (tit.indexOf("producción") === -1 && tit.indexOf("lote") === -1 && tit.indexOf("editando lote") === -1) return;
 
-    // 1. Ocultar siempre cualquier campo "Etapa" en el formulario superior (incluso tras Cargar Formula)
+    // 1. Ocultar siempre cualquier campo manual "Etapa" en la cabecera
     var labels = panel.querySelectorAll(".form-row label");
     labels.forEach(function(lbl) {
-      var t = lbl.textContent.trim().toLowerCase();
-      if (t.indexOf("etapa") === 0) {
+      if (lbl.textContent.trim().toLowerCase().indexOf("etapa") === 0) {
         lbl.style.display = "none";
       }
     });
 
-    // 2. Transformar "Codigo Lote" en selector de lotes (Nuevo vs Existentes para ver/editar)
+    // 2. Resaltar el lote seleccionado en la tabla de etapas inferior si hay un lote en foco
+    var pipeBox = document.getElementById("suPipelineBox");
+    if (pipeBox && loteFocoId) {
+      var filasPipe = pipeBox.querySelectorAll("table tbody tr");
+      filasPipe.forEach(function(tr) {
+        var c0 = tr.children[0] ? tr.children[0].textContent.trim() : "";
+        if (c0 === loteFocoId) {
+          tr.style.background = "#fdf7ea";
+          tr.style.outline = "2px solid #c89d54";
+        } else {
+          tr.style.background = "";
+          tr.style.outline = "";
+        }
+      });
+    }
+
+    // 3. Configurar el selector de Codigo Lote
     var lblCodigo = null;
     for (var i = 0; i < labels.length; i++) {
       if (labels[i].textContent.trim().toLowerCase().indexOf("código lote") === 0) {
@@ -3108,12 +3135,12 @@ setInterval(actualizarFichaEnPantalla, 260);
         break;
       }
     }
-    if (!lblCodigo || lblCodigo.dataset.loteSelOk === "1") return;
+    if (!lblCodigo || lblCodigo.dataset.loteSelV2 === "1") return;
 
     var inpOrig = lblCodigo.querySelector("input");
     if (!inpOrig) return;
 
-    lblCodigo.dataset.loteSelOk = "1";
+    lblCodigo.dataset.loteSelV2 = "1";
     var st = (typeof state !== "undefined" && state) ? state : {};
     var batches = Array.isArray(st.batches) ? st.batches : [];
     var codigoActual = inpOrig.value.trim();
@@ -3121,14 +3148,15 @@ setInterval(actualizarFichaEnPantalla, 260);
 
     inpOrig.style.display = "none";
 
-    var selLote = ce("select", "min-width:175px;font-weight:700;border:1.5px solid var(--primary);background:#fff;");
-    var optNuevo = ce("option", null, "+ Nuevo (" + (esEdicion ? "Crear nuevo" : codigoActual) + ")");
+    var selLote = ce("select", "min-width:190px;font-weight:700;border:1.5px solid var(--primary);background:#fff;padding:6px 8px;border-radius:6px;");
+    var optNuevo = ce("option", null, "+ Nuevo Lote (" + (esEdicion ? "Crear nuevo" : codigoActual) + ")");
     optNuevo.value = "__NEW__";
     if (!esEdicion) optNuevo.selected = true;
     selLote.appendChild(optNuevo);
 
     batches.forEach(function(b, idx) {
-      var o = ce("option", null, b.id + " (" + (b.stage || "Inoculación") + ")");
+      var et = normEtapa(b.stage);
+      var o = ce("option", null, b.id + " — " + et);
       o.value = String(idx);
       if (esEdicion && b.id === codigoActual) o.selected = true;
       selLote.appendChild(o);
@@ -3136,43 +3164,76 @@ setInterval(actualizarFichaEnPantalla, 260);
 
     selLote.addEventListener("change", function() {
       var tablaOculta = panel.querySelector("table");
+
+      // Volver a modo Nuevo Lote en blanco
       if (selLote.value === "__NEW__") {
-        // Buscar boton Limpiar / Cancelar si existe, o redibujar
+        loteFocoId = null;
         var btns = panel.querySelectorAll("button");
         for (var j = 0; j < btns.length; j++) {
-          if (btns[j].textContent.indexOf("Cancelar") !== -1 || btns[j].textContent.indexOf("Limpiar") !== -1) {
+          var bt = btns[j].textContent || "";
+          if (bt.indexOf("Cancelar") !== -1 || bt.indexOf("Limpiar") !== -1 || bt.indexOf("Cerrar Ficha") !== -1) {
             btns[j].click();
-            return;
           }
         }
-        panel.dataset.bioV6 = "";
-        if (typeof render === "function") render();
+        setTimeout(function() {
+          if (typeof render === "function") render();
+        }, 30);
         return;
       }
 
+      // Cargar toda la pantalla con la informacion completa del lote elegido
       var idxElegido = parseInt(selLote.value, 10);
-      if (tablaOculta) {
-        var filas = tablaOculta.querySelectorAll("tbody tr");
-        if (filas[idxElegido]) {
-          var btnsFila = filas[idxElegido].querySelectorAll("button");
-          // Activar Ver Formula y Editar del lote elegido para visualizar y editar sus valores
-          if (btnsFila[1]) btnsFila[1].click();
-          setTimeout(function() {
-            var pActual = document.querySelector("#appContent .panel");
-            var tActual = pActual ? pActual.querySelector("table") : null;
-            if (tActual && tActual.querySelectorAll("tbody tr")[idxElegido]) {
-              var bEd = tActual.querySelectorAll("tbody tr")[idxElegido].querySelectorAll("button")[2];
-              if (bEd) bEd.click();
-            }
-          }, 40);
-        }
+      var loteObj = batches[idxElegido];
+      if (!loteObj || !tablaOculta) return;
+
+      loteFocoId = loteObj.id;
+      var etapaDestino = normEtapa(loteObj.stage);
+
+      // Paso A: Abrir la Ficha Tecnica y cargar los valores del lote en el formulario
+      var filasOcultas = tablaOculta.querySelectorAll("tbody tr");
+      if (filasOcultas[idxElegido]) {
+        var btnsFila = filasOcultas[idxElegido].querySelectorAll("button");
+        if (btnsFila[1]) btnsFila[1].click(); // Ver Formula (Ficha Tecnica)
+        setTimeout(function() {
+          var pAct = document.querySelector("#appContent .panel");
+          var tAct = pAct ? pAct.querySelector("table") : null;
+          if (tAct && tAct.querySelectorAll("tbody tr")[idxElegido]) {
+            var bEd = tAct.querySelectorAll("tbody tr")[idxElegido].querySelectorAll("button")[2];
+            if (bEd) bEd.click(); // Editar (Carga todos los valores del lote en las 3 columnas)
+          }
+        }, 40);
       }
+
+      // Paso B: Cambiar automaticamente el panel inferior a la etapa en la que se encuentra ese lote
+      setTimeout(function() {
+        var pBox = document.getElementById("suPipelineBox");
+        if (pBox) {
+          var prefijoEtapa = etapaDestino === "Inoculación" ? "1. Inoculación"
+            : (etapaDestino === "Incubación" ? "2. Incubación"
+            : (etapaDestino === "Fructificación / Cosecha" ? "3. Fructificación" : "4. Sustrato Agotado"));
+
+          var btnsPipe = pBox.querySelectorAll("button");
+          for (var k = 0; k < btnsPipe.length; k++) {
+            if ((btnsPipe[k].textContent || "").indexOf(prefijoEtapa) === 0) {
+              // Seleccionar sin abrir modal automatico si solo estamos inspeccionando, o activar tab
+              var origClick = btnsPipe[k].onclick;
+              if (typeof origClick === "function") {
+                // Activar la vista de esa etapa y cerrar modal si se abrio para mostrar toda la pantalla completa
+                origClick.call(btnsPipe[k]);
+                var ov = document.getElementById("suModalEtapaOverlay");
+                if (ov) ov.remove();
+              }
+              break;
+            }
+          }
+        }
+      }, 120);
     });
 
     lblCodigo.appendChild(selLote);
   }
 
-  setInterval(mejorarCabeceraLotes, 240);
+  setInterval(sincronizarPantallaLote, 220);
 })();
 </script>
 </body>
