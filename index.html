@@ -2262,5 +2262,130 @@ btnRow.appendChild(bClose);
 repBox.appendChild(btnRow);
 }
 setInterval(mejorarFichaEjecutiva, 250);
-})();rn</script>rn</body>
+})();rn</script>rn<script>
+(function(){
+  if (window.__suEtapasActivasV1) return;
+  window.__suEtapasActivasV1 = true;
+
+  var ETAPAS = ["Inoculación", "Incubación", "Fructificación / Cosecha", "Finalizado / Compostaje"];
+
+  function procesarCambioEtapa(lote, nuevaEtapa) {
+    var anterior = lote.stage || "Inoculación";
+    if (anterior === nuevaEtapa) return;
+    lote.stage = nuevaEtapa;
+
+    if (!Array.isArray(lote.stageHistory)) lote.stageHistory = [];
+    lote.stageHistory.push({ date: new Date().toISOString().slice(0, 10), from: anterior, to: nuevaEtapa });
+
+    var st = (typeof state !== "undefined" && state) ? state : {};
+
+    // Si pasa a Finalizado / Compostaje, transferir sustrato agotado al inventario
+    if (nuevaEtapa === "Finalizado / Compostaje" && !lote.compostTransferred) {
+      var sustInicial = Number(lote.substrateKg) || 0;
+      var cosechado = Number(lote.harvestedKg) || 0;
+      var residualKg = Math.max(0, Number((sustInicial - cosechado).toFixed(2)));
+      if (residualKg > 0 && confirm("El lote " + lote.id + " ha finalizado su ciclo productivo.\n¿Deseas ingresar " + residualKg + " kg de Sustrato Agotado / Compostado al Inventario?")) {
+        if (!Array.isArray(st.products)) st.products = [];
+        var prodSub = st.products.find(function(p) {
+          var n = (p.name || "").toLowerCase();
+          return n.indexOf("sustrato agotado") !== -1 || n.indexOf("compostado") !== -1;
+        });
+        if (!prodSub) {
+          prodSub = { id: "p-sub-agotado", name: "Sustrato Agotado / Compostado (kg)", detal: 1.5, mayor: 1.0, minMayor: 20, stock: 0, minStock: 10 };
+          st.products.push(prodSub);
+        }
+        prodSub.stock = Number((Number(prodSub.stock || 0) + residualKg).toFixed(2));
+        if (!Array.isArray(st.kardex)) st.kardex = [];
+        st.kardex.unshift({
+          date: new Date().toISOString().slice(0, 10),
+          type: "Entrada",
+          productId: prodSub.id,
+          delta: residualKg,
+          balance: prodSub.stock,
+          ref: "Sustrato agotado lote " + lote.id
+        });
+        lote.compostTransferred = true;
+      }
+    }
+
+    if (typeof saveState === "function") saveState();
+    if (typeof render === "function") render();
+  }
+
+  function activarEtapasEnTabla() {
+    var appEl = document.getElementById("appContent");
+    if (!appEl) return;
+    var panel = appEl.querySelector(".panel");
+    if (!panel) return;
+    var tbl = panel.querySelector("table");
+    if (!tbl || tbl.dataset.etapasLive === "1") return;
+
+    var ths = tbl.querySelectorAll("thead th");
+    if (ths.length < 10) return;
+
+    var st = (typeof state !== "undefined" && state) ? state : {};
+    var batches = Array.isArray(st.batches) ? st.batches : [];
+    var filas = tbl.querySelectorAll("tbody tr");
+    if (filas.length !== batches.length) return;
+
+    tbl.dataset.etapasLive = "1";
+
+    filas.forEach(function(tr, idx) {
+      var lote = batches[idx];
+      if (!lote) return;
+      var etapaActual = lote.stage || "Inoculación";
+
+      // Celda 2: Selector interactivo de Etapa con color por fase
+      var tdEtapa = tr.children[2];
+      if (tdEtapa) {
+        tdEtapa.innerHTML = "";
+        var sel = document.createElement("select");
+        sel.style.cssText = "font-size:0.78rem;font-weight:700;padding:4px 6px;border-radius:6px;";
+        if (etapaActual === "Fructificación / Cosecha") {
+          sel.style.background = "#e8f5e9"; sel.style.color = "#2e7d32"; sel.style.borderColor = "#81c784";
+        } else if (etapaActual === "Incubación") {
+          sel.style.background = "#fff8e1"; sel.style.color = "#b26a00"; sel.style.borderColor = "#ffd54f";
+        } else if (etapaActual === "Finalizado / Compostaje") {
+          sel.style.background = "#efebe9"; sel.style.color = "#4e342e"; sel.style.borderColor = "#bcaaa4";
+        } else {
+          sel.style.background = "#e3f2fd"; sel.style.color = "#1565c0"; sel.style.borderColor = "#90caf9";
+        }
+
+        ETAPAS.forEach(function(et) {
+          var o = document.createElement("option");
+          o.value = et; o.textContent = et;
+          if (etapaActual === et) o.selected = true;
+          sel.appendChild(o);
+        });
+        sel.addEventListener("change", function() {
+          procesarCambioEtapa(lote, sel.value);
+        });
+        tdEtapa.appendChild(sel);
+      }
+
+      // Celda 8: Control de Cosecha condicionado a la etapa real
+      var tdCos = tr.children[8];
+      if (tdCos) {
+        if (etapaActual === "Inoculación" || etapaActual === "Incubación") {
+          tdCos.innerHTML = "";
+          var spWait = document.createElement("span");
+          spWait.className = "badge b-warn";
+          spWait.textContent = "En colonización";
+          tdCos.appendChild(spWait);
+        } else if (etapaActual === "Finalizado / Compostaje") {
+          tdCos.innerHTML = "";
+          var spEnd = document.createElement("span");
+          spEnd.className = "badge";
+          spEnd.style.cssText = "background:#efebe9;color:#4e342e;";
+          spEnd.textContent = lote.compostTransferred ? "En Compost (Inv.)" : "Ciclo Cerrado";
+          tdCos.appendChild(spEnd);
+        }
+      }
+    });
+  }
+
+  setInterval(activarEtapasEnTabla, 260);
+})();
+</script>
+</body>
 </html>
