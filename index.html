@@ -2482,4 +2482,191 @@ panel.appendChild(tbl);
 setInterval(renderModuloProduccion, 220);
 })();</script><script>(function(){Array.from(document.body.childNodes).forEach(function(n){if(n.nodeType===3)n.remove();});})();</script>
 <script>(function(){Array.from(document.body.childNodes).forEach(function(n){if(n.nodeType===3)n.remove();});})();</script>
+<script>
+(function(){
+  if (window.__suEtiqBloquesV1) return;
+  window.__suEtiqBloquesV1 = true;
+
+  function ce(tag, css, txt) {
+    var el = document.createElement(tag);
+    if (css) el.style.cssText = css;
+    if (txt !== undefined && txt !== null) el.textContent = String(txt);
+    return el;
+  }
+  function mkL(t, elN) { var l = ce("label", null, t); l.appendChild(elN); return l; }
+
+  function renderEtiquetasBloques() {
+    var appEl = document.getElementById("appContent");
+    if (!appEl) return;
+    var panel = appEl.querySelector(".panel");
+    var h3 = panel ? panel.querySelector("h3") : null;
+    if (!h3) return;
+    var tit = h3.textContent.toLowerCase();
+    if (tit.indexOf("etiqueta") === -1) return;
+    if (panel.dataset.etiqBloquesOk === "1") return;
+
+    var st = (typeof state !== "undefined" && state) ? state : {};
+    var batches = Array.isArray(st.batches) ? st.batches : new Array();
+
+    panel.innerHTML = "";
+    panel.dataset.etiqBloquesOk = "1";
+
+    panel.appendChild(ce("h3", null, "Etiquetas de Identificación por Bloque y Lote (Trazabilidad en Sala)"));
+
+    if (batches.length === 0) {
+      panel.appendChild(ce("div", "background:#fff8e1;border:1px solid var(--gold);color:var(--amber);padding:14px;border-radius:8px;font-weight:600;",
+        "Aún no hay lotes registrados en 'Producción y Lotes'. Crea primero un lote (ej. SU-2026-12-001) para generar las etiquetas numeradas de sus bloques."
+      ));
+      return;
+    }
+
+    // Barra de configuracion de impresion de bloques
+    var ctrlBox = ce("div", "background:var(--gold-soft);border:1.5px solid var(--gold);border-radius:10px;padding:12px;margin-bottom:14px;");
+    ctrlBox.className = "no-print";
+
+    var rowC = ce("div"); rowC.className = "form-row";
+
+    var selLote = ce("select", "min-width:230px;font-weight:700;");
+    batches.forEach(function(b, idx) {
+      var o = ce("option", null, b.id + " — " + b.strain + " (" + (b.blocks || 0) + " bloques)");
+      o.value = String(idx);
+      selLote.appendChild(o);
+    });
+
+    var inpDesde = ce("input", "width:75px;"); inpDesde.type = "number"; inpDesde.min = "1"; inpDesde.value = "1";
+    var inpHasta = ce("input", "width:75px;"); inpHasta.type = "number"; inpHasta.min = "1"; inpHasta.value = String(batches.at(0).blocks || 1);
+
+    var selCols = ce("select");
+    new Array(
+      { v: "3", t: "3 columnas (Carta / A4 estándar)" },
+      { v: "2", t: "2 columnas (Etiquetas grandes)" },
+      { v: "4", t: "4 columnas (Compactas)" }
+    ).forEach(function(op) {
+      var o = ce("option", null, op.t); o.value = op.v; selCols.appendChild(o);
+    });
+
+    var chkQR = ce("input"); chkQR.type = "checkbox"; chkQR.checked = true;
+    var lblQR = ce("label", "flex-direction:row;align-items:center;gap:6px;font-weight:700;cursor:pointer;padding-top:16px;");
+    lblQR.appendChild(chkQR); lblQR.appendChild(document.createTextNode("Incluir QR de Lote"));
+
+    var btnPrint = ce("button", "margin-top:14px;", "Imprimir Etiquetas de Bloques");
+    btnPrint.type = "button"; btnPrint.className = "btn green";
+    btnPrint.onclick = function() {
+      var hermanos = Array.from(panel.children);
+      hermanos.forEach(function(elH) { if (elH.id !== "suGridEtiquetasBloques") elH.classList.add("print-only-hide"); });
+      window.print();
+      setTimeout(function() {
+        hermanos.forEach(function(elH) { elH.classList.remove("print-only-hide"); });
+      }, 500);
+    };
+
+    rowC.appendChild(mkL("Seleccionar Lote", selLote));
+    rowC.appendChild(mkL("Bloque Inicial", inpDesde));
+    rowC.appendChild(mkL("Bloque Final", inpHasta));
+    rowC.appendChild(mkL("Distribución Hoja", selCols));
+    rowC.appendChild(lblQR);
+    rowC.appendChild(btnPrint);
+    ctrlBox.appendChild(rowC);
+    panel.appendChild(ctrlBox);
+
+    // Contenedor de vista previa e impresion de etiquetas
+    var gridWrap = ce("div");
+    gridWrap.id = "suGridEtiquetasBloques";
+    panel.appendChild(gridWrap);
+
+    function actualizarRangoPorLote() {
+      var b = batches.at(parseInt(selLote.value, 10)) || batches.at(0);
+      inpDesde.value = "1";
+      inpHasta.value = String(b.blocks || 1);
+      dibujarCuadricula();
+    }
+
+    function dibujarCuadricula() {
+      var b = batches.at(parseInt(selLote.value, 10)) || batches.at(0);
+      var totalBlq = Math.max(1, Number(b.blocks) || 1);
+      var desde = Math.max(1, Math.min(totalBlq, parseInt(inpDesde.value, 10) || 1));
+      var hasta = Math.max(desde, Math.min(totalBlq, parseInt(inpHasta.value, 10) || totalBlq));
+      var cols = selCols.value || "3";
+      var conQR = chkQR.checked;
+
+      var pesoB = Number(b.blockWeight) || (totalBlq > 0 ? Number((Number(b.substrateKg || 0) / totalBlq).toFixed(2)) : 0);
+      var fR = b.formulation || {};
+      var hum = fR.humedadPct || 65;
+      var ph = (fR.phFinal !== undefined && fR.phFinal !== "") ? fR.phFinal : "-";
+
+      var headerLogoImg = document.querySelector("#logoContainer img");
+      var logoSrc = (headerLogoImg && headerLogoImg.src) ? headerLogoImg.src : (st.logoDataUrl || "");
+
+      gridWrap.innerHTML = "";
+      gridWrap.style.cssText = "display:grid;grid-template-columns:repeat(" + cols + ",1fr);gap:10px;";
+
+      var padLen = String(totalBlq).length < 2 ? 2 : String(totalBlq).length;
+
+      for (var num = desde; num <= hasta; num++) {
+        var numStr = String(num).padStart(padLen, "0");
+        var totStr = String(totalBlq).padStart(padLen, "0");
+        var codBloque = b.id + "-B" + numStr;
+
+        var etq = ce("div",
+          "border:2px dashed #3d2422;border-radius:10px;padding:10px 12px;background:#fff;display:flex;flex-direction:column;justify-content:space-between;page-break-inside:avoid;break-inside:avoid;"
+        );
+
+        // Cabecera de etiqueta con Logo + Lote + Numero de Bloque
+        var topRow = ce("div", "display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #c89d54;padding-bottom:6px;margin-bottom:6px;");
+        var brandLeft = ce("div", "display:flex;align-items:center;gap:7px;");
+        if (logoSrc) {
+          var im = ce("img", "width:30px;height:30px;border-radius:50%;border:1.5px solid #c89d54;object-fit:cover;flex-shrink:0;");
+          im.src = logoSrc; brandLeft.appendChild(im);
+        }
+        var bTxt = ce("div");
+        bTxt.appendChild(ce("div", "font-size:0.76rem;font-weight:800;color:#3d2422;letter-spacing:0.3px;", "SETAS UMAMI"));
+        bTxt.appendChild(ce("div", "font-size:0.68rem;font-weight:700;color:#9a6f25;", b.id));
+        brandLeft.appendChild(bTxt);
+
+        var badgeBlq = ce("div", "background:#3d2422;color:#f6d99e;padding:3px 8px;border-radius:6px;font-weight:800;font-size:0.82rem;white-space:nowrap;", "BLQ " + numStr + "/" + totStr);
+        topRow.appendChild(brandLeft);
+        topRow.appendChild(badgeBlq);
+        etq.appendChild(topRow);
+
+        // Cuerpo de datos del bloque + QR opcional
+        var midRow = ce("div", "display:flex;justify-content:space-between;align-items:center;gap:8px;");
+        var datosDiv = ce("div", "font-size:0.74rem;line-height:1.4;color:#271918;");
+        datosDiv.appendChild(ce("div", "font-weight:800;color:#1f5c24;font-size:0.78rem;margin-bottom:2px;", b.strain || "Pleurotus ostreatus"));
+        datosDiv.appendChild(ce("div", null, "ID Bloque: " + codBloque));
+        datosDiv.appendChild(ce("div", null, "Inoculación: " + (b.inoculatedAt || "-")));
+        datosDiv.appendChild(ce("div", null, "Peso: " + pesoB + " kg • Hum: " + hum + "% • pH: " + ph));
+        midRow.appendChild(datosDiv);
+
+        if (conQR) {
+          var qrData = encodeURIComponent("SETAS UMAMI | Lote: " + b.id + " | Bloque: " + numStr + "/" + totStr + " | Cepa: " + (b.strain || "") + " | Inoc: " + (b.inoculatedAt || ""));
+          var qrImg = ce("img", "width:56px;height:56px;border:1px solid #dfd1c8;border-radius:4px;flex-shrink:0;");
+          qrImg.src = "https://qrserver.com" + qrData;
+          midRow.appendChild(qrImg);
+        }
+
+        etq.appendChild(midRow);
+
+        // Pie de control en sala
+        var footRow = ce("div", "border-top:1px solid #dfd1c8;margin-top:6px;padding-top:4px;font-size:0.65rem;color:#6b5856;display:flex;justify-content:space-between;");
+        footRow.appendChild(ce("span", null, "Incub: ___/___"));
+        footRow.appendChild(ce("span", null, "Fruct: ___/___"));
+        footRow.appendChild(ce("span", null, "Obs: _______"));
+        etq.appendChild(footRow);
+
+        gridWrap.appendChild(etq);
+      }
+    }
+
+    selLote.addEventListener("change", actualizarRangoPorLote);
+    inpDesde.addEventListener("input", dibujarCuadricula);
+    inpHasta.addEventListener("input", dibujarCuadricula);
+    selCols.addEventListener("change", dibujarCuadricula);
+    chkQR.addEventListener("change", dibujarCuadricula);
+
+    actualizarRangoPorLote();
+  }
+
+  setInterval(renderEtiquetasBloques, 250);
+})();
+</script>
 </body></html>
