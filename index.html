@@ -2387,5 +2387,345 @@ setInterval(mejorarFichaEjecutiva, 250);
   setInterval(activarEtapasEnTabla, 260);
 })();
 </script>
-</body>
+<script>
+(function(){
+  if (window.__suCultivoProV1) return;
+  window.__suCultivoProV1 = true;
+
+  function ce(tag, css, txt) {
+    var el = document.createElement(tag);
+    if (css) el.style.cssText = css;
+    if (txt !== undefined && txt !== null) el.textContent = String(txt);
+    return el;
+  }
+  function mkL(t, elN) { var l = ce("label", null, t); l.appendChild(elN); return l; }
+
+  function renderSubPanelesCultivo() {
+    var appEl = document.getElementById("appContent");
+    if (!appEl) return;
+    var panelPrincipal = appEl.querySelector(".panel");
+    var h3 = panelPrincipal ? panelPrincipal.querySelector("h3") : null;
+    if (!h3) return;
+    var tit = h3.textContent.toLowerCase();
+    if (tit.indexOf("producción") === -1 && tit.indexOf("lote") === -1) return;
+    if (document.getElementById("suPanelDescartes")) return;
+
+    var st = (typeof state !== "undefined" && state) ? state : {};
+    if (!Array.isArray(st.batches)) st.batches = [];
+    if (!Array.isArray(st.products)) st.products = [];
+    if (!Array.isArray(st.harvestLogs)) st.harvestLogs = [];
+    if (!Array.isArray(st.discardLogs)) st.discardLogs = [];
+    if (!Array.isArray(st.spentLogs)) st.spentLogs = [];
+
+    // 0. Actualizar metricas de rendimiento activo en la tabla maestra de lotes
+    var tblMaestra = panelPrincipal.querySelector("table");
+    if (tblMaestra && !tblMaestra.dataset.rendimientoOk) {
+      tblMaestra.dataset.rendimientoOk = "1";
+      var thR = tblMaestra.querySelector("thead tr");
+      if (thR && thR.children.length >= 10) {
+        var thRend = ce("th", null, "Bloques Activos / Rend.");
+        thR.insertBefore(thRend, thR.children[8]);
+      }
+      var filasLotes = tblMaestra.querySelectorAll("tbody tr");
+      filasLotes.forEach(function(tr, idx) {
+        var b = st.batches[idx];
+        if (!b || tr.children.length < 10) return;
+        var bInit = Number(b.blocks) || 0;
+        var bDisc = Number(b.discardedBlocks) || 0;
+        var bAct = Math.max(0, bInit - bDisc);
+        var pBloque = Number(b.blockWeight) || (bInit > 0 ? (Number(b.substrateKg || 0) / bInit) : 0);
+        var sustActivo = Number((bAct * pBloque).toFixed(2));
+        var cosKg = Number(b.harvestedKg) || 0;
+        var ebReal = sustActivo > 0 ? ((cosKg / sustActivo) * 100).toFixed(1) : "0.0";
+        var kgPorBloque = bAct > 0 ? (cosKg / bAct).toFixed(2) : "0.00";
+
+        // Actualizar celda de EB% (indice 7) con EB Real sobre bloques sanos
+        if (tr.children[7]) {
+          tr.children[7].innerHTML = "";
+          var bdg = ce("span", null, ebReal + "%");
+          bdg.className = "badge b-ok";
+          bdg.title = "Eficiencia Biológica sobre " + sustActivo + " kg de sustrato activo sano";
+          tr.children[7].appendChild(bdg);
+        }
+
+        // Insertar columna Bloques Activos / Rendimiento por bloque
+        var tdR = ce("td");
+        tdR.innerHTML = "<strong>" + bAct + " / " + bInit + "</strong> blq" + (bDisc > 0 ? " <span style='color:var(--red);font-size:0.75rem;'>(-" + bDisc + ")</span>" : "") + "<br><small style='color:var(--green);font-weight:700;'>" + kgPorBloque + " kg/blq</small>";
+        tr.insertBefore(tdR, tr.children[8]);
+      });
+    }
+
+    var hoy = new Date().toISOString().slice(0, 10);
+
+    // =========================================================================
+    // PANEL 1: DESCARTE DE BLOQUES (CONTAMINACIÓN / FALLAS) Y IMPACTO EN RENDIMIENTO
+    // =========================================================================
+    var pDisc = ce("div", "border-left:4px solid var(--red);");
+    pDisc.id = "suPanelDescartes";
+    pDisc.className = "panel";
+    pDisc.appendChild(ce("h3", null, "1. Registro de Descarte de Bloques (Contaminación / Pérdidas en Sala)"));
+
+    var rowD = ce("div"); rowD.className = "form-row";
+    var selLoteD = ce("select");
+    st.batches.forEach(function(b) {
+      var act = Math.max(0, (Number(b.blocks)||0) - (Number(b.discardedBlocks)||0));
+      var o = ce("option", null, b.id + " — " + b.strain + " (Activos: " + act + " blq)");
+      o.value = b.id; selLoteD.appendChild(o);
+    });
+    var inpFechaD = ce("input", "width:130px;"); inpFechaD.type = "date"; inpFechaD.value = hoy;
+    var selEtapaD = ce("select");
+    ["Incubación", "Fructificación", "Inoculación"].forEach(function(et) {
+      var o = ce("option", null, et); o.value = et; selEtapaD.appendChild(o);
+    });
+    var inpCantD = ce("input", "width:75px;"); inpCantD.type = "number"; inpCantD.min = "1"; inpCantD.value = "1";
+    var selCausaD = ce("select");
+    ["Contaminación Trichoderma (Moho verde)", "Contaminación bacteriana / fermentación", "Contaminación por insectos / ácaros", "Falla de colonización del micelio", "Daño físico de bolsa / sustrato", "Otra causa"].forEach(function(c) {
+      var o = ce("option", null, c); o.value = c; selCausaD.appendChild(o);
+    });
+
+    var btnAddD = ce("button", null, "Registrar Descarte"); btnAddD.type = "button"; btnAddD.className = "btn red";
+    btnAddD.onclick = function() {
+      var lote = st.batches.find(function(b) { return b.id === selLoteD.value; });
+      if (!lote) return alert("Selecciona un lote.");
+      var cant = parseInt(inpCantD.value, 10) || 0;
+      var actActual = Math.max(0, (Number(lote.blocks)||0) - (Number(lote.discardedBlocks)||0));
+      if (cant <= 0 || cant > actActual) return alert("Cantidad inválida. Bloques activos disponibles en el lote: " + actActual);
+
+      lote.discardedBlocks = (Number(lote.discardedBlocks) || 0) + cant;
+      st.discardLogs.unshift({
+        date: inpFechaD.value || hoy,
+        batchId: lote.id,
+        stage: selEtapaD.value,
+        blocksDiscarded: cant,
+        cause: selCausaD.value
+      });
+      if (typeof saveState === "function") saveState();
+      if (typeof render === "function") render();
+    };
+
+    rowD.appendChild(mkL("Lote Afectado", selLoteD));
+    rowD.appendChild(mkL("Fecha", inpFechaD));
+    rowD.appendChild(mkL("Etapa", selEtapaD));
+    rowD.appendChild(mkL("Bloques Descartados", inpCantD));
+    rowD.appendChild(mkL("Causa del Descarte", selCausaD));
+    rowD.appendChild(btnAddD);
+    pDisc.appendChild(rowD);
+
+    var tblD = ce("table");
+    var thD = ce("thead"), trHD = ce("tr");
+    ["Fecha", "Lote", "Etapa", "Bloques Descartados", "Causa", "Acción"].forEach(function(t) { trHD.appendChild(ce("th", null, t)); });
+    thD.appendChild(trHD); tblD.appendChild(thD);
+    var tbD = ce("tbody");
+    if (st.discardLogs.length === 0) {
+      var trE = ce("tr"); trE.appendChild(ce("td", null, "Sin descartes registrados")); trE.appendChild(ce("td")); trE.appendChild(ce("td")); trE.appendChild(ce("td")); trE.appendChild(ce("td")); trE.appendChild(ce("td"));
+      tbD.appendChild(trE);
+    } else {
+      st.discardLogs.forEach(function(log, i) {
+        var tr = ce("tr");
+        tr.appendChild(ce("td", null, log.date));
+        tr.appendChild(ce("td", "font-weight:700;", log.batchId));
+        tr.appendChild(ce("td", null, log.stage));
+        tr.appendChild(ce("td", "color:var(--red);font-weight:700;", "-" + log.blocksDiscarded + " bloques"));
+        tr.appendChild(ce("td", null, log.cause));
+        var tdA = ce("td");
+        var bDel = ce("button", null, "Anular"); bDel.type = "button"; bDel.className = "btn outline sm";
+        bDel.onclick = function() {
+          if (!confirm("¿Anular este descarte y devolver los bloques al lote?")) return;
+          var lt = st.batches.find(function(b) { return b.id === log.batchId; });
+          if (lt) lt.discardedBlocks = Math.max(0, (Number(lt.discardedBlocks)||0) - (Number(log.blocksDiscarded)||0));
+          st.discardLogs.splice(i, 1);
+          if (typeof saveState === "function") saveState();
+          if (typeof render === "function") render();
+        };
+        tdA.appendChild(bDel); tr.appendChild(tdA);
+        tbD.appendChild(tr);
+      });
+    }
+    tblD.appendChild(tbD);
+    pDisc.appendChild(tblD);
+    appEl.appendChild(pDisc);
+
+    // =========================================================================
+    // PANEL 2: COSECHA DIARIA POR LOTE Y OLEADA (FLUSH) -> INVENTARIO COMERCIAL
+    // =========================================================================
+    var pCos = ce("div", "border-left:4px solid var(--green);");
+    pCos.id = "suPanelCosechaDiaria";
+    pCos.className = "panel";
+    pCos.appendChild(ce("h3", null, "2. Bitácora de Cosecha Diaria por Lote y Oleada (Suma a Inventario)"));
+
+    var rowC = ce("div"); rowC.className = "form-row";
+    var selLoteC = ce("select");
+    st.batches.forEach(function(b) {
+      var o = ce("option", null, b.id + " — " + b.strain + " (" + (b.stage || "Inoculación") + ")");
+      o.value = b.id; selLoteC.appendChild(o);
+    });
+    var inpFechaC = ce("input", "width:130px;"); inpFechaC.type = "date"; inpFechaC.value = hoy;
+    var selOleada = ce("select");
+    ["1.ª Oleada (Flush 1)", "2.ª Oleada (Flush 2)", "3.ª Oleada (Flush 3)", "4.ª Oleada / Residual"].forEach(function(fl) {
+      var o = ce("option", null, fl); o.value = fl; selOleada.appendChild(o);
+    });
+    var selProdC = ce("select");
+    st.products.forEach(function(p) {
+      var n = (p.name || "").toLowerCase();
+      if (n.indexOf("sustrato agotado") === -1 && n.indexOf("compost") === -1) {
+        var o = ce("option", null, p.name); o.value = p.id; selProdC.appendChild(o);
+      }
+    });
+    var inpKgC = ce("input", "width:85px;"); inpKgC.type = "number"; inpKgC.step = "0.1"; inpKgC.min = "0.1"; inpKgC.placeholder = "kg";
+
+    var btnAddC = ce("button", null, "Registrar Cosecha del Día"); btnAddC.type = "button"; btnAddC.className = "btn green";
+    btnAddC.onclick = function() {
+var lote = st.batches.find(function(b) { return b.id === selLoteC.value; });
+if (!lote) return alert("Selecciona un lote.");
+var kg = parseFloat(inpKgC.value) || 0;
+if (kg <= 0) return alert("Ingresa los kilogramos cosechados.");
+if (lote.stage === "Inoculación" || lote.stage === "Incubación") {
+if (!confirm("Este lote aún figura en etapa '" + lote.stage + "'. ¿Deseas cambiarlo automáticamente a 'Fructificación / Cosecha' y registrar los " + kg + " kg?")) return;
+lote.stage = "Fructificación / Cosecha";
+}
+lote.harvestedKg = Number(((Number(lote.harvestedKg) || 0) + kg).toFixed(2));
+if (typeof adjStock === "function") adjStock(selProdC.value, kg, "Cosecha " + lote.id + " (" + selOleada.value + ")");
+else if (typeof adjustStock === "function") adjustStock(selProdC.value, kg, "Cosecha " + lote.id);
+st.harvestLogs.unshift({
+date: inpFechaC.value || hoy,
+batchId: lote.id,
+flush: selOleada.value,
+productId: selProdC.value,
+kg: kg
+});
+if (typeof saveState === "function") saveState();
+if (typeof render === "function") render();
+};
+rowC.appendChild(mkL("Lote", selLoteC));
+rowC.appendChild(mkL("Fecha Cosecha", inpFechaC));
+rowC.appendChild(mkL("Oleada / Flush", selOleada));
+rowC.appendChild(mkL("Producto Destino", selProdC));
+rowC.appendChild(mkL("Peso Cosechado (kg)", inpKgC));
+rowC.appendChild(btnAddC);
+pCos.appendChild(rowC);
+var tblC = ce("table");
+var thC = ce("thead"), trHC = ce("tr");
+["Fecha", "Lote", "Oleada", "Producto Ingresado", "Cantidad (kg)", "Acción"].forEach(function(t) { trHC.appendChild(ce("th", null, t)); });
+thC.appendChild(trHC); tblC.appendChild(thC);
+var tbC = ce("tbody");
+if (st.harvestLogs.length === 0) {
+var trEC = ce("tr"); trEC.appendChild(ce("td", null, "Sin cosechas diarias registradas aún")); trEC.appendChild(ce("td")); trEC.appendChild(ce("td")); trEC.appendChild(ce("td")); trEC.appendChild(ce("td")); trEC.appendChild(ce("td"));
+tbC.appendChild(trEC);
+} else {
+st.harvestLogs.forEach(function(log, i) {
+var tr = ce("tr");
+var pr = st.products.find(function(p) { return p.id === log.productId; });
+tr.appendChild(ce("td", null, log.date));
+tr.appendChild(ce("td", "font-weight:700;", log.batchId));
+tr.appendChild(ce("td", null, log.flush));
+tr.appendChild(ce("td", null, pr ? pr.name : "Setas Frescas"));
+tr.appendChild(ce("td", "color:var(--green);font-weight:700;", "+" + log.kg + " kg"));
+var tdA = ce("td");
+var bDel = ce("button", null, "Borrar"); bDel.type = "button"; bDel.className = "btn red sm";
+bDel.onclick = function() {
+if (!confirm("¿Borrar esta cosecha diaria y descontarla del lote e inventario?")) return;
+var lt = st.batches.find(function(b) { return b.id === log.batchId; });
+if (lt) lt.harvestedKg = Math.max(0, Number(((Number(lt.harvestedKg)||0) - (Number(log.kg)||0)).toFixed(2)));
+if (typeof adjStock === "function") adjStock(log.productId, -(Number(log.kg)||0), "Anulación cosecha " + log.batchId);
+st.harvestLogs.splice(i, 1);
+if (typeof saveState === "function") saveState();
+if (typeof render === "function") render();
+};
+tdA.appendChild(bDel); tr.appendChild(tdA);
+tbC.appendChild(tr);
+});
+}
+tblC.appendChild(tbC);
+pCos.appendChild(tblC);
+appEl.appendChild(pCos);
+// =========================================================================
+// PANEL 3: PRODUCCIÓN DE SUSTRATO AGOTADO POR LOTE (PARA COMPOSTAJE)
+// =========================================================================
+var pSub = ce("div", "border-left:4px solid var(--gold);background:#fdfaf6;");
+pSub.id = "suPanelSustratoAgotado";
+pSub.className = "panel";
+pSub.appendChild(ce("h3", null, "3. Cosecha / Descarga de Sustrato Agotado por Lote (Pre-Compostaje)"));
+var rowS = ce("div"); rowS.className = "form-row";
+var selLoteS = ce("select");
+st.batches.forEach(function(b) {
+var o = ce("option", null, b.id + " — " + b.strain + " (" + (b.stage || "") + ")");
+o.value = b.id; selLoteS.appendChild(o);
+});
+var inpFechaS = ce("input", "width:130px;"); inpFechaS.type = "date"; inpFechaS.value = hoy;
+var inpBloqS = ce("input", "width:75px;"); inpBloqS.type = "number"; inpBloqS.min = "1"; inpBloqS.placeholder = "blq";
+var inpKgS = ce("input", "width:95px;"); inpKgS.type = "number"; inpKgS.step = "0.5"; inpKgS.min = "0.5"; inpKgS.placeholder = "kg reales";
+var inpObsS = ce("input", "min-width:160px;"); inpObsS.placeholder = "Ej. Humedad residual / destino pila compost";
+var btnAddS = ce("button", null, "Ingresar Sustrato Agotado al Inventario"); btnAddS.type = "button"; btnAddS.className = "btn gold";
+btnAddS.onclick = function() {
+var lote = st.batches.find(function(b) { return b.id === selLoteS.value; });
+if (!lote) return alert("Selecciona un lote.");
+var kgReal = parseFloat(inpKgS.value) || 0;
+if (kgReal <= 0) return alert("Ingresa el peso real en kg del sustrato agotado descargado.");
+var blqDesc = parseInt(inpBloqS.value, 10) || Math.max(0, (Number(lote.blocks)||0) - (Number(lote.discardedBlocks)||0));
+var prodSub = st.products.find(function(p) {
+var n = (p.name || "").toLowerCase();
+return n.indexOf("sustrato agotado") !== -1 || n.indexOf("compostado") !== -1;
+});
+if (!prodSub) {
+prodSub = { id: "p-sub-agotado", name: "Sustrato Agotado / Compostado (kg)", detal: 1.5, mayor: 1.0, minMayor: 20, stock: 0, minStock: 10 };
+st.products.push(prodSub);
+}
+if (typeof adjStock === "function") adjStock(prodSub.id, kgReal, "Sustrato agotado lote " + lote.id);
+else prodSub.stock = Number((Number(prodSub.stock || 0) + kgReal).toFixed(2));
+lote.spentSubstrateKg = Number(((Number(lote.spentSubstrateKg) || 0) + kgReal).toFixed(2));
+st.spentLogs.unshift({
+date: inpFechaS.value || hoy,
+batchId: lote.id,
+blocks: blqDesc,
+kg: kgReal,
+notes: inpObsS.value.trim() || "Descarga a patio de compostaje"
+});
+if (typeof saveState === "function") saveState();
+if (typeof render === "function") render();
+};
+rowS.appendChild(mkL("Lote Descargado", selLoteS));
+rowS.appendChild(mkL("Fecha Descarga", inpFechaS));
+rowS.appendChild(mkL("Bloques", inpBloqS));
+rowS.appendChild(mkL("Peso Recuperado (kg)", inpKgS));
+rowS.appendChild(mkL("Observación / Destino", inpObsS));
+rowS.appendChild(btnAddS);
+pSub.appendChild(rowS);
+var tblS = ce("table");
+var thS = ce("thead"), trHS = ce("tr");
+["Fecha", "Lote Origen", "Bloques", "Sustrato Agotado (kg)", "Observación", "Acción"].forEach(function(t) { trHS.appendChild(ce("th", null, t)); });
+thS.appendChild(trHS); tblS.appendChild(thS);
+var tbS = ce("tbody");
+if (st.spentLogs.length === 0) {
+var trES = ce("tr"); trES.appendChild(ce("td", null, "Sin descargas de sustrato agotado registradas aún")); trES.appendChild(ce("td")); trES.appendChild(ce("td")); trES.appendChild(ce("td")); trES.appendChild(ce("td")); trES.appendChild(ce("td"));
+tbS.appendChild(trES);
+} else {
+st.spentLogs.forEach(function(log, i) {
+var tr = ce("tr");
+tr.appendChild(ce("td", null, log.date));
+tr.appendChild(ce("td", "font-weight:700;", log.batchId));
+tr.appendChild(ce("td", null, log.blocks + " blq"));
+tr.appendChild(ce("td", "font-weight:700;color:#7a5214;", "+" + log.kg + " kg"));
+tr.appendChild(ce("td", null, log.notes));
+var tdA = ce("td");
+var bDel = ce("button", null, "Borrar"); bDel.type = "button"; bDel.className = "btn red sm";
+bDel.onclick = function() {
+if (!confirm("¿Anular esta descarga de sustrato agotado y descontarla del inventario?")) return;
+var lt = st.batches.find(function(b) { return b.id === log.batchId; });
+if (lt) lt.spentSubstrateKg = Math.max(0, Number(((Number(lt.spentSubstrateKg)||0) - (Number(log.kg)||0)).toFixed(2)));
+var prodSub = st.products.find(function(p) { var n = (p.name||"").toLowerCase(); return n.indexOf("sustrato agotado") !== -1 || n.indexOf("compostado") !== -1; });
+if (prodSub && typeof adjStock === "function") adjStock(prodSub.id, -(Number(log.kg)||0), "Anulación sustrato agotado " + log.batchId);
+st.spentLogs.splice(i, 1);
+if (typeof saveState === "function") saveState();
+if (typeof render === "function") render();
+};
+tdA.appendChild(bDel); tr.appendChild(tdA);
+tbS.appendChild(tr);
+});
+}
+tblS.appendChild(tbS);
+pSub.appendChild(tblS);
+appEl.appendChild(pSub);
+}
+setInterval(renderSubPanelesCultivo, 260);
+})();rn</script>rn</body>
 </html>
