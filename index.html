@@ -1820,7 +1820,7 @@ rnrnrnrnrn<script>
       var nb = Number(iBloques.value) || 0;
 var pb = Number(iPesoB.value) || 0;
 var sustHum = Number((nb * pb).toFixed(2));
-var hum = Math.min(95, Math.max(5, Number(iHum.value) || 0));
+var hum = iHum.value === "" ? 0 : Math.min(95, Math.max(0, Number(iHum.value) || 0));
 var pctBS = Number((100 - hum).toFixed(2));
 var maxBSKg = Number((sustHum * (pctBS / 100)).toFixed(2));
 var aguaL = Number((sustHum - maxBSKg).toFixed(2));
@@ -1852,8 +1852,7 @@ return alert("Excedes el límite de Base Seca (" + lim.maxBSKg + " kg determinad
 }
 var m = selMatC.value;
 if (m.indexOf("Otro") === 0) { var custom = prompt("Nombre del material de Carbono:"); if (!custom || !custom.trim()) return; m = custom.trim(); }
-draftC.push({ mat: m, kg: k });
-panel.dataset.bioV6 = ""; renderProdV6();
+draftC.push({ mat: m, kg: k }); inpKgC.value = ""; recalcAll();
 };
 var rowAddC = ce("div"); rowAddC.className = "form-row";
 rowAddC.appendChild(mkL("Material", selMatC)); rowAddC.appendChild(mkL("Cant. (kg)", inpKgC)); rowAddC.appendChild(btnAddC);
@@ -1874,8 +1873,7 @@ return alert("Excedes el límite de Base Seca (" + lim.maxBSKg + " kg determinad
 }
 var m = selMatN.value;
 if (m.indexOf("Otro") === 0) { var custom = prompt("Nombre del material de Nitrógeno:"); if (!custom || !custom.trim()) return; m = custom.trim(); }
-draftN.push({ mat: m, kg: k });
-panel.dataset.bioV6 = ""; renderProdV6();
+draftN.push({ mat: m, kg: k }); inpKgN.value = ""; recalcAll();
 };
 var rowAddN = ce("div"); rowAddN.className = "form-row";
 rowAddN.appendChild(mkL("Material", selMatN)); rowAddN.appendChild(mkL("Cant. (kg)", inpKgN)); rowAddN.appendChild(btnAddN);
