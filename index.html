@@ -1934,7 +1934,7 @@ var pItem = lim.maxBSKg > 0 ? ((Number(item.kg) / lim.maxBSKg) * 100).toFixed(1)
 var row = ce("div", "display:flex;justify-content:space-between;align-items:center;padding:4px 0;border-bottom:1px dashed #e5c78a;font-size:0.82rem;");
 row.appendChild(ce("span", null, item.mat + ": " + item.kg + " kg (" + pItem + "% BS)"));
 var bX = ce("button", null, "X"); bX.type = "button"; bX.className = "btn outline sm";
-bX.onclick = function() { draftC.splice(i, 1); panel.dataset.bioV6 = ""; renderProdV6(); };
+bX.onclick = function() { draftC.splice(i, 1); recalcAll(); };
 row.appendChild(bX); listCBox.appendChild(row);
 });
 listCBox.appendChild(ce("div", "margin-top:6px;font-weight:700;font-size:0.83rem;color:#7a5214;", "Total Carbono: " + lim.sumC + " kg (" + pctC + "% de Base Seca)"));
@@ -1944,7 +1944,7 @@ var pItem = lim.maxBSKg > 0 ? ((Number(item.kg) / lim.maxBSKg) * 100).toFixed(1)
 var row = ce("div", "display:flex;justify-content:space-between;align-items:center;padding:4px 0;border-bottom:1px dashed #b7d9ba;font-size:0.82rem;");
 row.appendChild(ce("span", null, item.mat + ": " + item.kg + " kg (" + pItem + "% BS)"));
 var bX = ce("button", null, "X"); bX.type = "button"; bX.className = "btn outline sm";
-bX.onclick = function() { draftN.splice(i, 1); panel.dataset.bioV6 = ""; renderProdV6(); };
+bX.onclick = function() { draftN.splice(i, 1); recalcAll(); };
 row.appendChild(bX); listNBox.appendChild(row);
 });
 listNBox.appendChild(ce("div", "margin-top:6px;font-weight:700;font-size:0.83rem;color:#1f5c24;", "Total Nitrógeno: " + lim.sumN + " kg (" + pctN + "% de Base Seca)"));
