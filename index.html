@@ -57,7 +57,7 @@
   .bar-track { height: 14px; background: #ede3dc; border-radius: 7px; overflow: hidden; margin-top: 4px; }
   .bar-fill { height: 100%; background: var(--green); }
   .cloud-box { background: var(--gold-soft); border: 1px solid var(--gold); border-radius: 8px; padding: 12px; margin-bottom: 14px; }
-  @media print { header, nav, .no-print { display: none !important; } body { background: #fff !important; } .panel { border: none !important; padding: 0 !important; } .print-only-hide { display: none !important; } .receipt-box { border: 2px solid #3d2422 !important; page-break-inside: avoid; } } body { background: #fff; } .panel { border: none; padding: 0; } }
+  @media print { header, nav, .no-print, .print-only-hide { display: none !important; } body { background: #fff !important; font-size: 0 !important; } main, .panel { border: none !important; padding: 0 !important; margin: 0 !important; } .receipt-box { font-size: 13px !important; border: 2px solid #3d2422 !important; page-break-inside: avoid; } }
 </style>
 </head>
 <body>
@@ -2086,10 +2086,10 @@ tbl.appendChild(tb);
 panel.appendChild(tbl);
 }
 setInterval(renderProdV6, 250);
-})();rn</script>rn<script>
+})();rn</script>rnrn<script>
 (function(){
-  if (window.__suFichaProV1) return;
-  window.__suFichaProV1 = true;
+  if (window.__suFichaProV2) return;
+  window.__suFichaProV2 = true;
 
   function ce(tag, css, txt) {
     var el = document.createElement(tag);
@@ -2098,13 +2098,13 @@ setInterval(renderProdV6, 250);
     return el;
   }
 
-  function mejorarFichaTecnica() {
+  function mejorarFichaEjecutiva() {
     var appEl = document.getElementById("appContent");
     if (!appEl) return;
     var panel = appEl.querySelector(".panel");
     if (!panel) return;
     var repBox = panel.querySelector(".receipt-box");
-    if (!repBox || repBox.dataset.fichaPro === "1") return;
+    if (!repBox || repBox.dataset.fichaV2 === "1") return;
 
     var st = (typeof state !== "undefined" && state) ? state : {};
     var batches = Array.isArray(st.batches) ? st.batches : [];
@@ -2119,7 +2119,7 @@ setInterval(renderProdV6, 250);
     if (!loteEncontrado && batches.length > 0) loteEncontrado = batches[0];
     if (!loteEncontrado) return;
 
-    repBox.dataset.fichaPro = "1";
+    repBox.dataset.fichaV2 = "1";
     var fR = loteEncontrado.formulation || {};
     var cR = fR.calc || {};
 
@@ -2151,37 +2151,51 @@ setInterval(renderProdV6, 250);
     repBox.innerHTML = "";
     repBox.style.cssText = "border:2px solid #3d2422;border-radius:10px;padding:18px;background:#fff;margin-bottom:16px;box-shadow:0 4px 12px rgba(0,0,0,0.06);";
 
-    // 1. Encabezado Corporativo Ejecutivo
-    var topHead = ce("div", "display:flex;justify-content:space-between;align-items:center;border-bottom:3px solid #c89d54;padding-bottom:10px;margin-bottom:12px;");
+    // 1. Membrete Corporativo con Logo Circular y Fecha en una linea
+    var topHead = ce("div", "display:flex;justify-content:space-between;align-items:center;gap:14px;border-bottom:3px solid #c89d54;padding-bottom:10px;margin-bottom:12px;");
+    var brandWrap = ce("div", "display:flex;align-items:center;gap:12px;");
+
+    var headerLogoImg = document.querySelector("#logoContainer img");
+    var logoSrc = (headerLogoImg && headerLogoImg.src) ? headerLogoImg.src : (st.logoDataUrl || "");
+    if (logoSrc) {
+      var imgLogo = ce("img", "width:54px;height:54px;border-radius:50%;border:2px solid #c89d54;object-fit:cover;flex-shrink:0;");
+      imgLogo.src = logoSrc;
+      brandWrap.appendChild(imgLogo);
+    } else {
+      brandWrap.appendChild(ce("div", "width:52px;height:52px;border-radius:50%;border:2px solid #c89d54;background:#3d2422;color:#f6d99e;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:1rem;flex-shrink:0;", "SU"));
+    }
+
     var leftBrand = ce("div");
-    leftBrand.appendChild(ce("div", "font-size:1.15rem;font-weight:800;color:#3d2422;letter-spacing:0.5px;", "SETAS UMAMI"));
-    leftBrand.appendChild(ce("div", "font-size:0.78rem;color:#6b5856;", "Maracay, Edo. Aragua, Venezuela • Laboratorio y Producción Biotecnológica"));
-    var rightDoc = ce("div", "text-align:right;");
-    rightDoc.appendChild(ce("div", "font-size:0.95rem;font-weight:800;color:#3d2422;", "FICHA TÉCNICA DE FORMULACIÓN"));
-    rightDoc.appendChild(ce("div", "font-size:0.84rem;font-weight:700;color:#c89d54;", "LOTE: " + loteEncontrado.id + " | Fecha: " + (loteEncontrado.inoculatedAt || "")));
-    topHead.appendChild(leftBrand);
+    leftBrand.appendChild(ce("div", "font-size:1.18rem;font-weight:800;color:#3d2422;letter-spacing:0.5px;", "SETAS UMAMI"));
+    leftBrand.appendChild(ce("div", "font-size:0.76rem;color:#6b5856;", "Maracay, Edo. Aragua, Venezuela • Laboratorio y Producción Biotecnológica"));
+    brandWrap.appendChild(leftBrand);
+
+    var rightDoc = ce("div", "text-align:right;flex-shrink:0;");
+    rightDoc.appendChild(ce("div", "font-size:0.92rem;font-weight:800;color:#3d2422;white-space:nowrap;", "FICHA TÉCNICA DE FORMULACIÓN"));
+    rightDoc.appendChild(ce("div", "font-size:0.82rem;font-weight:700;color:#9a6f25;white-space:nowrap;margin-top:2px;", "LOTE: " + loteEncontrado.id + "  |  Fecha: " + (loteEncontrado.inoculatedAt || "")));
+    topHead.appendChild(brandWrap);
     topHead.appendChild(rightDoc);
     repBox.appendChild(topHead);
 
     // 2. Cuadro de Parametros Maestros del Lote
-    var gridInfo = ce("div", "display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px;background:#fdf7ea;border:1px solid #e7d4a8;border-radius:8px;padding:10px 12px;margin-bottom:12px;font-size:0.82rem;");
-    function infoCell(lbl, val) {
-      var d = ce("div");
-      d.appendChild(ce("div", "color:#6b5856;font-size:0.74rem;font-weight:600;", lbl));
-      d.appendChild(ce("div", "color:#271918;font-weight:700;font-size:0.88rem;", val));
+    var gridInfo = ce("div", "display:grid;grid-template-columns:repeat(4,1fr);gap:8px;background:#fdf7ea;border:1px solid #e7d4a8;border-radius:8px;padding:10px 12px;margin-bottom:12px;font-size:0.81rem;");
+    function infoCell(lbl, val, span2) {
+      var d = ce("div", span2 ? "grid-column:span 2;" : "");
+      d.appendChild(ce("div", "color:#6b5856;font-size:0.72rem;font-weight:600;", lbl));
+      d.appendChild(ce("div", "color:#271918;font-weight:700;font-size:0.85rem;", val));
       return d;
     }
-    gridInfo.appendChild(infoCell("Cepa / Especie", loteEncontrado.strain || "Pleurotus ostreatus"));
-    gridInfo.appendChild(infoCell("Etapa de Proceso", loteEncontrado.stage || "Inoculación"));
-    gridInfo.appendChild(infoCell("Escala de Producción", bloques + " bloques × " + pesoB + " kg"));
-    gridInfo.appendChild(infoCell("Sustrato Húmedo Total", sustHum + " kg"));
-    gridInfo.appendChild(infoCell("Humedad / Agua", hum + "% (" + aguaL + " Litros)"));
-    gridInfo.appendChild(infoCell("Base Seca (" + pctBS + "%)", (sumC + sumN).toFixed(2) + " kg (C:" + pctC + "% / N:" + pctN + "%)"));
-    gridInfo.appendChild(infoCell("pH del Sustrato", fR.phFinal !== undefined && fR.phFinal !== "" ? String(fR.phFinal) : "No registrado"));
+    gridInfo.appendChild(infoCell("Cepa / Especie", loteEncontrado.strain || "Pleurotus ostreatus", true));
+    gridInfo.appendChild(infoCell("Etapa de Proceso", loteEncontrado.stage || "Inoculación", false));
+    gridInfo.appendChild(infoCell("Escala de Producción", bloques + " bloques × " + pesoB + " kg", false));
+    gridInfo.appendChild(infoCell("Sustrato Húmedo Total", sustHum + " kg", false));
+    gridInfo.appendChild(infoCell("Humedad / Agua", hum + "% (" + aguaL + " Litros)", false));
+    gridInfo.appendChild(infoCell("Base Seca (" + pctBS + "%)", (sumC + sumN).toFixed(2) + " kg (C:" + pctC + "% / N:" + pctN + "%)", false));
+    gridInfo.appendChild(infoCell("pH del Sustrato", (fR.phFinal !== undefined && fR.phFinal !== "") ? String(fR.phFinal) : "No registrado", false));
     repBox.appendChild(gridInfo);
 
-    // 3. Tabla Ejecutiva de Ingredientes y Balance
-    var tbl = ce("table", "width:100%;border-collapse:collapse;font-size:0.83rem;margin-bottom:12px;");
+    // 3. Tabla Ejecutiva de Ingredientes
+    var tbl = ce("table", "width:100%;border-collapse:collapse;font-size:0.82rem;margin-bottom:14px;");
     var thead = ce("thead"), trh = ce("tr");
     ["Categoría", "Material / Insumo", "Cantidad Pesada", "Proporción / Base de Cálculo"].forEach(function(hTxt) {
       trh.appendChild(ce("th", "background:#f3ebe4;color:#3d2422;border:1px solid #dfd1c8;padding:6px 8px;text-align:left;", hTxt));
@@ -2217,40 +2231,36 @@ setInterval(renderProdV6, 250);
     }
 
     addRow("Mineral", fR.minMat || "Cáscara de huevo molida", kgMin + " kg", pctMinSH + "% del Sustrato Húmedo", "#f2f7fa");
-    addRow("Regulador de pH (Cal)", fR.calMat || "Cal agrícola (Dolomita)", kgCal + " kg", pctCalSH + "% del Sustrato Húmedo", "#f2f7fa");
-    addRow("Hidratación", "Agua limpia", aguaL + " Litros", hum + "% Humedad Objetivo", "#ffffff");
-
-    tbl.appendChild(tbody);
-    repBox.appendChild(tbl);
-
-    // 4. Pie de Firma y Lema Institucional
-    var signRow = ce("div", "display:flex;justify-content:space-between;align-items:flex-end;margin-top:18px;padding-top:10px;border-top:1px dashed #dfd1c8;font-size:0.78rem;color:#6b5856;");
-    signRow.appendChild(ce("div", null, "Responsable de Formulación / Cultivo: ___________________________"));
-    signRow.appendChild(ce("div", null, "Control de Calidad / pH: _______________________"));
-    repBox.appendChild(signRow);
-
-    repBox.appendChild(ce("div", "border-top:2px solid #c89d54;margin-top:12px;padding-top:8px;text-align:center;font-style:italic;font-weight:700;color:#3d2422;font-size:0.84rem;", "«Procesos Agroproductivos y Biotecnológicos para Setas de Elite»"));
-
-    // 5. Botones de Accion (Ocultos al imprimir)
-    var btnRow = ce("div", "margin-top:12px;display:flex;gap:8px;");
-    btnRow.className = "no-print";
-    var bPrint = ce("button", null, "Imprimir Ficha Técnica");
-    bPrint.type = "button"; bPrint.className = "btn gold sm";
-    bPrint.onclick = function() {
-      var hermanos = Array.from(panel.children);
-      hermanos.forEach(function(elH) { if (elH !== repBox) elH.classList.add("print-only-hide"); });
-      window.print();
-      setTimeout(function() {
-        hermanos.forEach(function(elH) { elH.classList.remove("print-only-hide"); });
-      }, 500);
-    };
-    var bClose = ce("button", null, "Cerrar Ficha");
-    bClose.type = "button"; bClose.className = "btn outline sm";
-    bClose.onclick = closeHandler;
+addRow("Regulador de pH (Cal)", fR.calMat || "Cal agrícola (Dolomita)", kgCal + " kg", pctCalSH + "% del Sustrato Húmedo", "#f2f7fa");
+addRow("Hidratación", "Agua limpia", aguaL + " Litros", hum + "% Humedad Objetivo", "#ffffff");
+tbl.appendChild(tbody);
+repBox.appendChild(tbl);
+// 4. Firmas y Lema Institucional
+var signRow = ce("div", "display:flex;justify-content:space-between;align-items:flex-end;margin-top:22px;padding-top:10px;border-top:1px dashed #dfd1c8;font-size:0.78rem;color:#6b5856;");
+signRow.appendChild(ce("div", null, "Responsable de Formulación / Cultivo: ___________________________"));
+signRow.appendChild(ce("div", null, "Control de Calidad / pH: _______________________"));
+repBox.appendChild(signRow);
+repBox.appendChild(ce("div", "border-top:2px solid #c89d54;margin-top:12px;padding-top:8px;text-align:center;font-style:italic;font-weight:700;color:#3d2422;font-size:0.84rem;", "«Procesos Agroproductivos y Biotecnológicos para Setas de Elite»"));
+// 5. Botones de Accion
+var btnRow = ce("div", "margin-top:12px;display:flex;gap:8px;");
+btnRow.className = "no-print";
+var bPrint = ce("button", null, "Imprimir Ficha Técnica");
+bPrint.type = "button"; bPrint.className = "btn gold sm";
+bPrint.onclick = function() {
+var hermanos = Array.from(panel.children);
+hermanos.forEach(function(elH) { if (elH !== repBox) elH.classList.add("print-only-hide"); });
+window.print();
+setTimeout(function() {
+hermanos.forEach(function(elH) { elH.classList.remove("print-only-hide"); });
+}, 500);
+};
+var bClose = ce("button", null, "Cerrar Ficha");
+bClose.type = "button"; bClose.className = "btn outline sm";
+bClose.onclick = closeHandler;
 btnRow.appendChild(bPrint);
 btnRow.appendChild(bClose);
 repBox.appendChild(btnRow);
 }
-setInterval(mejorarFichaTecnica, 250);
+setInterval(mejorarFichaEjecutiva, 250);
 })();rn</script>rn</body>
 </html>
