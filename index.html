@@ -2359,7 +2359,7 @@ var panel = appEl.querySelector(".panel");
 var h3 = panel ? panel.querySelector("h3") : null;
 if (!h3) return;
 var tit = h3.textContent.toLowerCase();
-if (tit.indexOf("producción") === -1 && tit.indexOf("lote") === -1 && tit.indexOf("editando lote") === -1) return;
+if (tit.indexOf("etiqueta") !== -1) return; if (tit.indexOf("producción") === -1 && tit.indexOf("lote") === -1 && tit.indexOf("editando lote") === -1) return;
 if (panel.dataset.prodMasterReady === "1") return;
 var st = (typeof state !== "undefined" && state) ? state : {};
 if (!Array.isArray(st.batches)) st.batches = new Array();
