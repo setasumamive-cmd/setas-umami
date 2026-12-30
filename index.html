@@ -1562,5 +1562,96 @@ setInterval(() => pullFromCloud(false), 3000);
   setInterval(dibujarInventarioPro, 300);
 })();
 </script>
+<script>
+(function(){
+  if (window.__suKardexEdit) return;
+  window.__suKardexEdit = true;
+
+  function activarKardex() {
+    var appEl = document.getElementById("appContent");
+    if (!appEl) return;
+    var paneles = appEl.querySelectorAll(".panel");
+    var pKardex = null;
+    for (var i = 0; i < paneles.length; i++) {
+      var h = paneles[i].querySelector("h3");
+      if (h && h.textContent.toLowerCase().indexOf("kardex") !== -1) {
+        pKardex = paneles[i];
+        break;
+      }
+    }
+    if (!pKardex) return;
+
+    var tbl = pKardex.querySelector("table");
+    if (!tbl || tbl.dataset.kOk) return;
+    tbl.dataset.kOk = "1";
+
+    var st = (typeof state !== "undefined" && state) ? state : {};
+    var movs = Array.isArray(st.kardex) ? st.kardex : [];
+    var prods = Array.isArray(st.products) ? st.products : [];
+
+    var thR = tbl.querySelector("thead tr");
+    if (thR && thR.children.length < 7) {
+      var th = document.createElement("th");
+      th.textContent = "Acciones";
+      thR.appendChild(th);
+    }
+
+    tbl.querySelectorAll("tbody tr").forEach(function(tr, idx) {
+      var mov = movs[idx];
+      if (!mov) return;
+
+      var td = tr.children.length >= 7 ? tr.children[6] : document.createElement("td");
+      td.innerHTML = "";
+
+      var bEd = document.createElement("button");
+      bEd.type = "button";
+      bEd.className = "btn gold sm";
+      bEd.textContent = "Editar";
+      bEd.onclick = function() {
+        var nVal = prompt("Cantidad del movimiento (+ entrada / - salida):", mov.delta);
+        if (nVal === null) return;
+        var num = parseFloat(nVal);
+        if (isNaN(num)) return alert("Número inválido.");
+
+        var nRef = prompt("Referencia del movimiento:", mov.ref || "");
+        if (nRef === null) return;
+
+        var dif = Number((num - Number(mov.delta || 0)).toFixed(2));
+        mov.delta = num;
+        mov.type = num >= 0 ? "Entrada" : "Salida";
+        mov.ref = nRef.trim() || "Ajuste editado";
+        mov.balance = Math.max(0, Number((Number(mov.balance || 0) + dif).toFixed(2)));
+
+        var pr = prods.find(function(p) { return p.id === mov.productId; });
+        if (pr) pr.stock = Math.max(0, Number((Number(pr.stock || 0) + dif).toFixed(2)));
+
+        if (typeof saveState === "function") saveState();
+        if (typeof render === "function") render();
+      };
+
+      var bDel = document.createElement("button");
+      bDel.type = "button";
+      bDel.className = "btn red sm";
+      bDel.textContent = "Borrar";
+      bDel.onclick = function() {
+        if (!confirm("¿Eliminar este registro del Kardex?")) return;
+        if (confirm("¿Revertir también su efecto (" + mov.delta + ") en el stock del producto?")) {
+          var pr = prods.find(function(p) { return p.id === mov.productId; });
+          if (pr) pr.stock = Math.max(0, Number((Number(pr.stock || 0) - Number(mov.delta || 0)).toFixed(2)));
+        }
+        movs.splice(idx, 1);
+        if (typeof saveState === "function") saveState();
+        if (typeof render === "function") render();
+      };
+
+      td.appendChild(bEd);
+      td.appendChild(bDel);
+      if (tr.children.length < 7) tr.appendChild(td);
+    });
+  }
+
+  setInterval(activarKardex, 350);
+})();
+</script>
 </body>
 </html>
