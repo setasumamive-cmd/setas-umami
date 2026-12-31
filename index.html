@@ -2633,7 +2633,10 @@ setInterval(renderModuloProduccion, 220);
         var datosDiv = ce("div", "font-size:0.74rem;line-height:1.4;color:#271918;");
         datosDiv.appendChild(ce("div", "font-weight:800;color:#1f5c24;font-size:0.78rem;margin-bottom:2px;", b.strain || "Pleurotus ostreatus"));
         datosDiv.appendChild(ce("div", null, "ID Bloque: " + codBloque));
+        var histFruct = Array.isArray(b.stageHistory) ? b.stageHistory.find(function(h) { return h && h.to && h.to.toLowerCase().indexOf("fruct") !== -1; }) : null;
+        var fechaFruct = histFruct ? histFruct.date : "____/____/____";
         datosDiv.appendChild(ce("div", null, "Inoculación: " + (b.inoculatedAt || "-")));
+        datosDiv.appendChild(ce("div", null, "Fructificación: " + fechaFruct));
         datosDiv.appendChild(ce("div", null, "Peso: " + pesoB + " kg • Hum: " + hum + "% • pH: " + ph));
         midRow.appendChild(datosDiv);
 
